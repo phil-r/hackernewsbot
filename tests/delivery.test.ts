@@ -10,7 +10,9 @@ import { claimDelivery, finalizeDelivery, rememberDelivery } from "../src/delive
 
 // Durable intents prevent duplicate sends; SQLite triggers exercise real rollback and recovery.
 const offlineFetch = globalThis.fetch;
-afterEach(() => { globalThis.fetch = offlineFetch; });
+afterEach(() => {
+  globalThis.fetch = offlineFetch;
+});
 const story = { id: 1, title: "Test", time: 1577836800, score: 150 };
 
 test("ambiguous send quarantines only that story across reopen and absence from top list", async () => {
@@ -50,11 +52,12 @@ test("ambiguous send quarantines only that story across reopen and absence from 
     expect(JSON.parse(pending[0].post_json)).toMatchObject({ id: 1, title: "Test" });
     expect(pending[0].chat_id).toBe("@test");
     expect(JSON.stringify(log.mock.calls)).not.toContain("secret-token");
-    const failure = log.mock.calls.map(([line]) => JSON.parse(String(line))).find(e => e.event === "failure");
+    const failure = log.mock.calls.map(([line]) => JSON.parse(String(line))).find((e) => e.event === "failure");
     expect(failure).toMatchObject({ stage: "telegram_send", code: "TimeoutError", story_id: 1 });
     expect(JSON.parse(pending[0].diagnostic)).toEqual(failure);
-    const listed = Bun.spawnSync([process.execPath, "--no-env-file", "scripts/deliveries.ts", "list"],
-      { env: { ...process.env, DATABASE_URL: `file:${path}` } });
+    const listed = Bun.spawnSync([process.execPath, "--no-env-file", "scripts/deliveries.ts", "list"], {
+      env: { ...process.env, DATABASE_URL: `file:${path}` },
+    });
     expect(listed.exitCode).toBe(0);
     expect(JSON.parse(JSON.parse(listed.stdout.toString())[0].diagnostic)).toEqual(failure);
   } finally {
@@ -128,7 +131,9 @@ test("each invocation uses fresh HN rank, skipping history, pending, and low sco
 test("intent write failure is fatal and causes zero sends", async () => {
   const db = memoryDb();
   let sends = 0;
-  db.exec("CREATE TRIGGER fail_intent BEFORE INSERT ON pending_deliveries BEGIN SELECT RAISE(ABORT, 'disk write failure'); END");
+  db.exec(
+    "CREATE TRIGGER fail_intent BEFORE INSERT ON pending_deliveries BEGIN SELECT RAISE(ABORT, 'disk write failure'); END",
+  );
   stubStories(() => {
     sends++;
     return Response.json({});
@@ -146,7 +151,9 @@ test("intent write failure is fatal and causes zero sends", async () => {
 test("history insert failure retains the confirmed intent and allows operator finalization", async () => {
   const db = memoryDb();
   const log = spyOn(console, "error").mockImplementation(() => {});
-  db.exec("CREATE TRIGGER fail_finalization BEFORE INSERT ON story_posts WHEN NEW.id = 1 BEGIN SELECT RAISE(ABORT, 'failure'); END");
+  db.exec(
+    "CREATE TRIGGER fail_finalization BEFORE INSERT ON story_posts WHEN NEW.id = 1 BEGIN SELECT RAISE(ABORT, 'failure'); END",
+  );
   let sends = 0;
   stubStories(() => {
     sends++;
@@ -159,13 +166,20 @@ test("history insert failure retains the confirmed intent and allows operator fi
     expect(persistence.hasStory(db, 1)).toBe(false);
     expect(persistence.hasStory(db, 2)).toBe(false);
     expect(sends).toBe(1);
-    expect(db.query("SELECT telegram_message_id FROM pending_deliveries WHERE id = 1").get())
-      .toEqual({ telegram_message_id: 101 });
-    const failures = log.mock.calls.map(([line]) => JSON.parse(String(line))).filter(e => e.event === "failure");
-    expect(failures[0]).toMatchObject({ stage: "finalize",
-      code: "SQLITE_CONSTRAINT_TRIGGER", story_id: 1, message_id: 101 });
-    expect(failures.map(e => e.stage)).toEqual(["finalize"]);
-    expect(JSON.parse((db.query("SELECT diagnostic FROM pending_deliveries WHERE id=1").get() as any).diagnostic)).toEqual(failures[0]);
+    expect(db.query("SELECT telegram_message_id FROM pending_deliveries WHERE id = 1").get()).toEqual({
+      telegram_message_id: 101,
+    });
+    const failures = log.mock.calls.map(([line]) => JSON.parse(String(line))).filter((e) => e.event === "failure");
+    expect(failures[0]).toMatchObject({
+      stage: "finalize",
+      code: "SQLITE_CONSTRAINT_TRIGGER",
+      story_id: 1,
+      message_id: 101,
+    });
+    expect(failures.map((e) => e.stage)).toEqual(["finalize"]);
+    expect(
+      JSON.parse((db.query("SELECT diagnostic FROM pending_deliveries WHERE id=1").get() as any).diagnostic),
+    ).toEqual(failures[0]);
     // Pending intents never retry, even after a confirmed send failed to save locally.
     await runCron(db, "fake", "@test", "https://x");
 
@@ -174,7 +188,9 @@ test("history insert failure retains the confirmed intent and allows operator fi
 
     finalizeDelivery(db, 1);
     expect(db.query("SELECT * FROM pending_deliveries").all()).toEqual([]);
-    expect(db.query("SELECT telegram_message_id FROM story_posts WHERE id = 1").get()).toEqual({ telegram_message_id: 101 });
+    expect(db.query("SELECT telegram_message_id FROM story_posts WHERE id = 1").get()).toEqual({
+      telegram_message_id: 101,
+    });
   } finally {
     log.mockRestore();
     db.close();
@@ -184,7 +200,9 @@ test("history insert failure retains the confirmed intent and allows operator fi
 test("intent deletion failure rolls back history and retains the confirmed intent", async () => {
   const db = memoryDb();
   const log = spyOn(console, "error").mockImplementation(() => {});
-  db.exec("CREATE TRIGGER fail_finalization BEFORE DELETE ON pending_deliveries WHEN OLD.id = 1 BEGIN SELECT RAISE(ABORT, 'failure'); END");
+  db.exec(
+    "CREATE TRIGGER fail_finalization BEFORE DELETE ON pending_deliveries WHEN OLD.id = 1 BEGIN SELECT RAISE(ABORT, 'failure'); END",
+  );
   let sends = 0;
   stubStories(() => {
     sends++;
@@ -197,13 +215,20 @@ test("intent deletion failure rolls back history and retains the confirmed inten
     expect(persistence.hasStory(db, 1)).toBe(false);
     expect(persistence.hasStory(db, 2)).toBe(false);
     expect(sends).toBe(1);
-    expect(db.query("SELECT telegram_message_id FROM pending_deliveries WHERE id = 1").get())
-      .toEqual({ telegram_message_id: 101 });
-    const failures = log.mock.calls.map(([line]) => JSON.parse(String(line))).filter(e => e.event === "failure");
-    expect(failures[0]).toMatchObject({ stage: "finalize",
-      code: "SQLITE_CONSTRAINT_TRIGGER", story_id: 1, message_id: 101 });
-    expect(failures.map(e => e.stage)).toEqual(["finalize"]);
-    expect(JSON.parse((db.query("SELECT diagnostic FROM pending_deliveries WHERE id=1").get() as any).diagnostic)).toEqual(failures[0]);
+    expect(db.query("SELECT telegram_message_id FROM pending_deliveries WHERE id = 1").get()).toEqual({
+      telegram_message_id: 101,
+    });
+    const failures = log.mock.calls.map(([line]) => JSON.parse(String(line))).filter((e) => e.event === "failure");
+    expect(failures[0]).toMatchObject({
+      stage: "finalize",
+      code: "SQLITE_CONSTRAINT_TRIGGER",
+      story_id: 1,
+      message_id: 101,
+    });
+    expect(failures.map((e) => e.stage)).toEqual(["finalize"]);
+    expect(
+      JSON.parse((db.query("SELECT diagnostic FROM pending_deliveries WHERE id=1").get() as any).diagnostic),
+    ).toEqual(failures[0]);
     // Pending intents never retry, even after a confirmed send failed to save locally.
     await runCron(db, "fake", "@test", "https://x");
 
@@ -212,7 +237,9 @@ test("intent deletion failure rolls back history and retains the confirmed inten
 
     finalizeDelivery(db, 1);
     expect(db.query("SELECT * FROM pending_deliveries").all()).toEqual([]);
-    expect(db.query("SELECT telegram_message_id FROM story_posts WHERE id = 1").get()).toEqual({ telegram_message_id: 101 });
+    expect(db.query("SELECT telegram_message_id FROM story_posts WHERE id = 1").get()).toEqual({
+      telegram_message_id: 101,
+    });
   } finally {
     log.mockRestore();
     db.close();
@@ -222,7 +249,9 @@ test("intent deletion failure rolls back history and retains the confirmed inten
 test("message-ID write failure keeps the intent without automatically resending", async () => {
   const db = memoryDb();
   const log = spyOn(console, "error").mockImplementation(() => {});
-  db.exec("CREATE TRIGGER fail_finalization BEFORE UPDATE ON pending_deliveries WHEN NEW.id = 1 BEGIN SELECT RAISE(ABORT, 'failure'); END");
+  db.exec(
+    "CREATE TRIGGER fail_finalization BEFORE UPDATE ON pending_deliveries WHEN NEW.id = 1 BEGIN SELECT RAISE(ABORT, 'failure'); END",
+  );
   let sends = 0;
   stubStories(() => {
     sends++;
@@ -235,12 +264,17 @@ test("message-ID write failure keeps the intent without automatically resending"
     expect(persistence.hasStory(db, 1)).toBe(false);
     expect(persistence.hasStory(db, 2)).toBe(false);
     expect(sends).toBe(1);
-    expect(db.query("SELECT telegram_message_id FROM pending_deliveries WHERE id = 1").get())
-      .toEqual({ telegram_message_id: null });
-    const failures = log.mock.calls.map(([line]) => JSON.parse(String(line))).filter(e => e.event === "failure");
-    expect(failures[0]).toMatchObject({ stage: "remember",
-      code: "SQLITE_CONSTRAINT_TRIGGER", story_id: 1, message_id: 101 });
-    expect(failures.map(e => e.stage)).toEqual(["remember", "diagnostic_update"]);
+    expect(db.query("SELECT telegram_message_id FROM pending_deliveries WHERE id = 1").get()).toEqual({
+      telegram_message_id: null,
+    });
+    const failures = log.mock.calls.map(([line]) => JSON.parse(String(line))).filter((e) => e.event === "failure");
+    expect(failures[0]).toMatchObject({
+      stage: "remember",
+      code: "SQLITE_CONSTRAINT_TRIGGER",
+      story_id: 1,
+      message_id: 101,
+    });
+    expect(failures.map((e) => e.stage)).toEqual(["remember", "diagnostic_update"]);
 
     // Pending intents never retry, even after a confirmed send failed to save locally.
     await runCron(db, "fake", "@test", "https://x");
@@ -250,7 +284,9 @@ test("message-ID write failure keeps the intent without automatically resending"
     rememberDelivery(db, 1, 101);
     finalizeDelivery(db, 1);
     expect(db.query("SELECT * FROM pending_deliveries").all()).toEqual([]);
-    expect(db.query("SELECT telegram_message_id FROM story_posts WHERE id = 1").get()).toEqual({ telegram_message_id: 101 });
+    expect(db.query("SELECT telegram_message_id FROM story_posts WHERE id = 1").get()).toEqual({
+      telegram_message_id: 101,
+    });
   } finally {
     log.mockRestore();
     db.close();
@@ -303,7 +339,9 @@ for (const recheck of ["pending", "finalized history"]) {
       await run;
       expect(sends).toBe(1);
       expect(second.query("SELECT * FROM pending_deliveries").all()).toEqual([]);
-      expect(second.query("SELECT telegram_message_id FROM story_posts WHERE id = 1").get()).toEqual({ telegram_message_id: 99 });
+      expect(second.query("SELECT telegram_message_id FROM story_posts WHERE id = 1").get()).toEqual({
+        telegram_message_id: 99,
+      });
       expect(second.query("SELECT telegram_message_id FROM story_posts WHERE id = 2").get()).toBeNull();
     } finally {
       reply.resolve();
@@ -318,9 +356,8 @@ test("explicit migration refuses missing history, preserves legacy rows, and is 
   const dir = mkdtempSync(join(tmpdir(), "hnbot-migration-"));
   const path = join(dir, "posts.sqlite");
   const env = { ...process.env, DATABASE_URL: `file:${path}` };
-  const invoke = (script: string, ...args: string[]) => Bun.spawnSync(
-    [process.execPath, "--no-env-file", `scripts/${script}.ts`, ...args], { env },
-  );
+  const invoke = (script: string, ...args: string[]) =>
+    Bun.spawnSync([process.execPath, "--no-env-file", `scripts/${script}.ts`, ...args], { env });
   try {
     for (const script of ["migrate-deliveries", "deliveries"]) {
       const failed = invoke(script, ...(script === "deliveries" ? ["list"] : []));
@@ -338,13 +375,15 @@ test("explicit migration refuses missing history, preserves legacy rows, and is 
     expect(invoke("migrate-deliveries").exitCode).toBe(0);
     const oldUrl = process.env.DATABASE_URL;
     process.env.DATABASE_URL = env.DATABASE_URL;
-    try { db = persistence.openDatabase(); }
-    finally {
+    try {
+      db = persistence.openDatabase();
+    } finally {
       if (oldUrl === undefined) delete process.env.DATABASE_URL;
       else process.env.DATABASE_URL = oldUrl;
     }
-    expect(db.query("SELECT id, telegram_message_id FROM story_posts").all())
-      .toEqual([{ id: 2, telegram_message_id: null }]);
+    expect(db.query("SELECT id, telegram_message_id FROM story_posts").all()).toEqual([
+      { id: 2, telegram_message_id: null },
+    ]);
     expect(db.query("SELECT * FROM pending_deliveries").all()).toEqual([]);
     db.close();
   } finally {
@@ -357,13 +396,20 @@ test("operator reconciliation requires confirmation and refuses conflicting conf
   const path = join(dir, "posts.sqlite");
   const env = { ...process.env, DATABASE_URL: `file:${path}` };
   // Block network even in the CLI child: reconciliation must only change local state.
-  const reconcile = (...args: string[]) => Bun.spawnSync(
-    [process.execPath, "--no-env-file", "-e", `
+  const reconcile = (...args: string[]) =>
+    Bun.spawnSync(
+      [
+        process.execPath,
+        "--no-env-file",
+        "-e",
+        `
       globalThis.fetch = () => { throw new Error("Reconciliation must not send"); };
       process.argv = [process.execPath, "scripts/deliveries.ts", ...${JSON.stringify(args)}];
       await import("./scripts/deliveries.ts");
-    `], { env },
-  );
+    `,
+      ],
+      { env },
+    );
   let db = new Database(path);
   db.exec(persistence.schema);
   db.exec(persistence.pendingSchema);
@@ -380,8 +426,10 @@ test("operator reconciliation requires confirmation and refuses conflicting conf
     expect(reconcile("delivered", "1").exitCode).not.toBe(0);
     expect(reconcile("delivered", "1", "99").exitCode).toBe(0);
     db = new Database(path);
-    expect(db.query("SELECT id, telegram_message_id FROM story_posts ORDER BY id").all())
-      .toEqual([{ id: 1, telegram_message_id: 99 }, { id: 2, telegram_message_id: null }]);
+    expect(db.query("SELECT id, telegram_message_id FROM story_posts ORDER BY id").all()).toEqual([
+      { id: 1, telegram_message_id: 99 },
+      { id: 2, telegram_message_id: null },
+    ]);
     expect(db.query("SELECT * FROM pending_deliveries").all()).toEqual([]);
     expect(claimDelivery(db, { ...post, id: 3 }, "@test")).toBe(true);
     rememberDelivery(db, 3, 100);

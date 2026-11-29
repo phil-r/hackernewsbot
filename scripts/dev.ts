@@ -9,7 +9,7 @@ async function build(): Promise<void> {
     stdout: "inherit",
     stderr: "inherit",
   });
-  if (await child.exited !== 0) throw new Error("Build failed; waiting for the next edit");
+  if ((await child.exited) !== 0) throw new Error("Build failed; waiting for the next edit");
 }
 
 await build();

@@ -8,18 +8,31 @@ try {
   const [command, rawId, argument, ...extra] = process.argv.slice(2);
   const id = Number(rawId);
   const positive = (value: number) => Number.isSafeInteger(value) && value > 0;
-  if (extra.length || !(
-    (command === "list" && rawId === undefined) ||
-    (command === "delivered" && positive(id) && (argument === undefined || positive(Number(argument)))) ||
-    (command === "release" && positive(id) && argument === "--confirmed-not-delivered")
-  )) {
-    console.error("Usage: deliveries list | delivered STORY_ID [MESSAGE_ID] | release STORY_ID --confirmed-not-delivered");
+  if (
+    extra.length ||
+    !(
+      (command === "list" && rawId === undefined) ||
+      (command === "delivered" && positive(id) && (argument === undefined || positive(Number(argument)))) ||
+      (command === "release" && positive(id) && argument === "--confirmed-not-delivered")
+    )
+  ) {
+    console.error(
+      "Usage: deliveries list | delivered STORY_ID [MESSAGE_ID] | release STORY_ID --confirmed-not-delivered",
+    );
     throw new Error("Invalid arguments");
   }
   // Stop/drain the scheduler before reconciliation; list is safe while cron runs.
   db = openDatabase();
   if (command === "list") {
-    console.log(JSON.stringify(db.query("SELECT id, chat_id, telegram_message_id, diagnostic, created FROM pending_deliveries ORDER BY id").all(), null, 2));
+    console.log(
+      JSON.stringify(
+        db
+          .query("SELECT id, chat_id, telegram_message_id, diagnostic, created FROM pending_deliveries ORDER BY id")
+          .all(),
+        null,
+        2,
+      ),
+    );
   } else if (command === "delivered") {
     if (argument !== undefined) rememberDelivery(db, id, Number(argument));
     finalizeDelivery(db, id);
@@ -33,7 +46,9 @@ try {
   console.error(JSON.stringify(safeError(error)));
   process.exitCode = 1;
 } finally {
-  try { db?.close(); } catch (error) {
+  try {
+    db?.close();
+  } catch (error) {
     console.error(JSON.stringify(safeError(error)));
     process.exitCode = 1;
   }

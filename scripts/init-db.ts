@@ -9,7 +9,10 @@ closeSync(openSync(path, "wx", 0o600));
 try {
   const db = new Database(path, { readwrite: true });
   try {
-    db.transaction(() => { db.exec(schema); db.exec(pendingSchema); })();
+    db.transaction(() => {
+      db.exec(schema);
+      db.exec(pendingSchema);
+    })();
   } finally {
     db.close();
   }

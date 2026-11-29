@@ -1,0 +1,3 @@
+bun fmt --check --staged &&
+  bun run check &&
+  bun run knip

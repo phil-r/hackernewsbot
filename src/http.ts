@@ -16,16 +16,14 @@ export function handleRequest(request: Request, db: Database): Response {
   const asset = staticResponse(request);
   if (asset) return asset;
   const match = /^\/(s|c)\/([^/]+)$/.exec(path);
-  if (!match)
-    return new Response("Sorry, Nothing at this URL.", { status: 404 });
+  if (!match) return new Response("Sorry, Nothing at this URL.", { status: 404 });
   let id: number;
   try {
     id = decode(match[2]!);
   } catch {
     return new Response("Bad Request", { status: 400 });
   }
-  if (match[1] === "c")
-    return Response.redirect(`${HN_ITEM_URL}${id}`, 302);
+  if (match[1] === "c") return Response.redirect(`${HN_ITEM_URL}${id}`, 302);
   const url = findUrl(db, id);
   // Legacy 503 allows retries when historical URL mappings are unavailable.
   if (!url)

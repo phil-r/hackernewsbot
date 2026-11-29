@@ -8,6 +8,7 @@
     "bun": "1.4.5"
   },
   "scripts": {
+    "prepare": "bun .husky/install.js",
     "dev": "bun run build && bun --no-env-file --watch src/index.ts",
     "start": "bun --no-env-file src/index.ts",
     "cron": "bun --no-env-file src/cron.ts",
@@ -23,6 +24,7 @@
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
+    "husky": "^9.1.7",
     "knip": "^6.49.0"
   },
   "dependencies": {

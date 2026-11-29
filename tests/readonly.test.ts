@@ -25,11 +25,19 @@ function fixture(run: (path: string, connect: (readonly?: boolean) => Database) 
     errors.push(error);
   } finally {
     for (const db of connections.reverse()) {
-      try { db.close(); } catch (error) { errors.push(error); }
+      try {
+        db.close();
+      } catch (error) {
+        errors.push(error);
+      }
     }
     if (old === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = old;
-    try { rmSync(dir, { recursive: true, force: true }); } catch (error) { errors.push(error); }
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch (error) {
+      errors.push(error);
+    }
   }
   if (errors.length === 1) throw errors[0];
   if (errors.length > 1) throw new AggregateError(errors, "Readonly fixture failed");
@@ -46,11 +54,15 @@ function initialize(path: string, wal = false) {
       db.fileControl(constants.SQLITE_FCNTL_PERSIST_WAL, 0);
       db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     }
-  } finally { db.close(); }
+  } finally {
+    db.close();
+  }
 }
 function insert(db: Database, id: number) {
-  db.query("INSERT INTO story_posts (id, title, score, url) VALUES (?, 'test', 150, ?)")
-    .run(id, `https://example.test/${id}`);
+  db.query("INSERT INTO story_posts (id, title, score, url) VALUES (?, 'test', 150, ?)").run(
+    id,
+    `https://example.test/${id}`,
+  );
 }
 function pragma(db: Database, name: string) {
   return Object.values(db.query(`PRAGMA ${name}`).get() as object)[0];
@@ -67,21 +79,25 @@ test("fixture attempts every close and restores its environment and directory af
   const nativeClose = Database.prototype.close;
   let directory = "";
   let closes = 0;
-  const close = spyOn(Database.prototype, "close").mockImplementation(function(this: Database) {
+  const close = spyOn(Database.prototype, "close").mockImplementation(function (this: Database) {
     nativeClose.call(this);
     if (++closes === 2) throw failure; // First close initializes; second starts fixture cleanup.
   });
   try {
-    expect(() => fixture((path, connect) => {
-      directory = dirname(path);
-      initialize(path);
-      connect();
-      connect(true);
-    })).toThrow(failure);
+    expect(() =>
+      fixture((path, connect) => {
+        directory = dirname(path);
+        initialize(path);
+        connect();
+        connect(true);
+      }),
+    ).toThrow(failure);
     expect(closes).toBe(3);
     expect(process.env.DATABASE_URL).toBe(old);
     expect(existsSync(directory)).toBe(false);
-  } finally { close.mockRestore(); }
+  } finally {
+    close.mockRestore();
+  }
 });
 
 test("HTTP SQLite rejects DML and DDL, retains timeout/FULL, and does not change DELETE journal mode", () => {
@@ -100,7 +116,11 @@ test("HTTP SQLite rejects DML and DDL, retains timeout/FULL, and does not change
       "CREATE TABLE forbidden (id INTEGER)",
     ]) {
       let error: any;
-      try { reader.exec(sql); } catch (caught) { error = caught; }
+      try {
+        reader.exec(sql);
+      } catch (caught) {
+        error = caught;
+      }
       expect(error?.code).toBe("SQLITE_READONLY");
     }
     reader.close();
@@ -134,17 +154,20 @@ test("readonly schema failure closes the connection and preserves the original e
     setup.close();
     const nativeClose = Database.prototype.close;
     const cleanupFailure = new Error("cleanup failed");
-    const report = spyOn(Database.prototype, "close").mockImplementation(function(this: Database) {
+    const report = spyOn(Database.prototype, "close").mockImplementation(function (this: Database) {
       nativeClose.call(this);
       throw cleanupFailure;
     });
     const errors: unknown[] = [];
     try {
-      expect(() => openDatabase({ readonly: true, requirePending: false }, error => errors.push(error)))
-        .toThrow("Incompatible database schema");
+      expect(() => openDatabase({ readonly: true, requirePending: false }, (error) => errors.push(error))).toThrow(
+        "Incompatible database schema",
+      );
       expect(report).toHaveBeenCalledTimes(1);
       expect(errors).toEqual([cleanupFailure]);
-    } finally { report.mockRestore(); }
+    } finally {
+      report.mockRestore();
+    }
   });
 });
 
@@ -154,9 +177,13 @@ test("WAL cold start without sidecars: read or explicitly report runtime bootstr
     expect(existsSync(`${path}-wal`)).toBe(false);
     expect(existsSync(`${path}-shm`)).toBe(false);
     let reader: Database;
-    try { reader = connect(true); } catch (error) {
+    try {
+      reader = connect(true);
+    } catch (error) {
       expect((error as { code?: string }).code).toBe("SQLITE_CANTOPEN");
-      console.warn("Readonly WAL cold start failed with SQLITE_CANTOPEN; a writable bootstrap is required on this runtime.");
+      console.warn(
+        "Readonly WAL cold start failed with SQLITE_CANTOPEN; a writable bootstrap is required on this runtime.",
+      );
       return; // Do not substitute a writer and pretend readonly cold start succeeded.
     }
     redirect(reader, 1);
@@ -181,8 +208,7 @@ for (const closesFirst of ["reader", "writer"] as const) {
       reader.exec("COMMIT");
       redirect(reader, 2);
       expect(statSync(`${path}-wal`).size).toBeGreaterThan(0);
-      expect(writer.query("PRAGMA wal_checkpoint(TRUNCATE)").get())
-        .toEqual({ busy: 0, log: 0, checkpointed: 0 });
+      expect(writer.query("PRAGMA wal_checkpoint(TRUNCATE)").get()).toEqual({ busy: 0, log: 0, checkpointed: 0 });
       expect(statSync(`${path}-wal`).size).toBe(0);
       if (closesFirst === "writer") {
         writer.close();
@@ -218,8 +244,7 @@ for (const closesFirst of ["reader", "writer"] as const) {
 }
 
 // chmod is meaningful only for non-root POSIX users; this is not cross-identity ACL evidence.
-const permissionTest = process.getuid?.() !== undefined && process.getuid() !== 0
-  ? test : test.skip;
+const permissionTest = process.getuid?.() !== undefined && process.getuid() !== 0 ? test : test.skip;
 permissionTest("readonly filesystem: existing readable WAL/SHM permits reads and live commits", () => {
   fixture((path, connect) => {
     initialize(path, true);
@@ -256,10 +281,15 @@ permissionTest("readonly filesystem: absent WAL/SHM cannot cold-start in a nonwr
       chmodSync(path, 0o400);
       chmodSync(dir, 0o500);
       let error: unknown;
-      try { connect(true); } catch (caught) { error = caught; }
+      try {
+        connect(true);
+      } catch (caught) {
+        error = caught;
+      }
       // SQLite reports this denied bootstrap differently on macOS and Linux.
-      expect(["SQLITE_CANTOPEN", "SQLITE_READONLY_DIRECTORY"])
-        .toContain((error as { code?: string } | undefined)?.code ?? "");
+      expect(["SQLITE_CANTOPEN", "SQLITE_READONLY_DIRECTORY"]).toContain(
+        (error as { code?: string } | undefined)?.code ?? "",
+      );
     } finally {
       chmodSync(dir, 0o700);
       chmodSync(path, 0o600);
@@ -274,13 +304,21 @@ test("long-lived readonly HTTP connection sees a separate process commit in WAL"
     // Keep the writer open: this case specifically tests live multi-process WAL access.
     const reader = connect(true);
     redirect(reader, 1);
-    const child = Bun.spawnSync([process.execPath, "--no-env-file", "-e", `
+    const child = Bun.spawnSync(
+      [
+        process.execPath,
+        "--no-env-file",
+        "-e",
+        `
       import { openDatabase } from ${JSON.stringify(new URL("../src/db.ts", import.meta.url).href)};
       const db = openDatabase();
       try {
         db.exec("INSERT INTO story_posts(id,title,score,url) VALUES(2,'child',150,'https://example.test/2')");
       } finally { db.close(); }
-    `], { env: { DATABASE_URL: `file:${path}` }, timeout: 3000, killSignal: "SIGKILL" });
+    `,
+      ],
+      { env: { DATABASE_URL: `file:${path}` }, timeout: 3000, killSignal: "SIGKILL" },
+    );
     expect(child.stderr.toString()).toBe("");
     expect(child.exitCode).toBe(0);
     redirect(reader, 2);
@@ -302,7 +340,9 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
         .replace('"./db"', JSON.stringify(new URL("../src/db.ts", import.meta.url).href))
         .replace('"./http"', JSON.stringify(new URL("../src/http.ts", import.meta.url).href));
       const entry = join(dir, "index.ts");
-      writeFileSync(entry, `
+      writeFileSync(
+        entry,
+        `
         import { Database } from "bun:sqlite";
         const nativeClose = Database.prototype.close;
         Database.prototype.close = function(...args) {
@@ -319,10 +359,14 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
           };
           return server;
         };
-      ` + source + '\nconsole.log("signals installed");\n');
+      ` +
+          source +
+          '\nconsole.log("signals installed");\n',
+      );
       const proc = Bun.spawn([process.execPath, "--no-env-file", entry], {
         env: { DATABASE_URL: `file:${path}`, PORT: "8080", HOST: "127.0.0.1" },
-        stdout: "pipe", stderr: "pipe",
+        stdout: "pipe",
+        stderr: "pipe",
       });
       child = proc;
       // Kill independently of awaited stream reads, before the test runner's own deadline.

@@ -3,8 +3,7 @@ import { openDatabase } from "./db";
 import { handleRequest } from "./http";
 
 export function parsePort(value = "8080"): number {
-  if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 65535)
-    throw new Error("Invalid PORT");
+  if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 65535) throw new Error("Invalid PORT");
   return Number(value);
 }
 // Return both resources to the owner; a failed listener must not leak the database.

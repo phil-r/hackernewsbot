@@ -9,7 +9,9 @@ import * as formatting from "../src/story";
 
 // Diagnostics must identify failures without recording credentials or response content.
 const originalFetch = globalThis.fetch;
-afterEach(() => { globalThis.fetch = originalFetch; });
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
 const canary = "CANARY-token-chat-url-title-body";
 
 function memoryDb() {
@@ -35,14 +37,27 @@ test("safe error allowlists real Bun and SQLite shapes without arbitrary fields 
   const db = new Database(":memory:");
   db.exec("CREATE TABLE t (id INTEGER PRIMARY KEY); INSERT INTO t VALUES (1)");
   try {
-    try { db.exec("INSERT INTO t VALUES (1)"); } catch (error) {
+    try {
+      db.exec("INSERT INTO t VALUES (1)");
+    } catch (error) {
       expect(safeError(error)).toMatchObject({ code: "SQLITE_CONSTRAINT_PRIMARYKEY", errno: 1555 });
     }
-    expect(safeError(Object.assign(new TypeError(canary), { code: "ECONNREFUSED", errno: 0 })))
-      .toEqual({ code: "ECONNREFUSED", errno: 0 });
-    const error = Object.assign(new Error(canary), { name: canary, code: `SQLITE_CONSTRAINT_${canary}`, path: canary, url: canary, errno: canary });
+    expect(safeError(Object.assign(new TypeError(canary), { code: "ECONNREFUSED", errno: 0 }))).toEqual({
+      code: "ECONNREFUSED",
+      errno: 0,
+    });
+    const error = Object.assign(new Error(canary), {
+      name: canary,
+      code: `SQLITE_CONSTRAINT_${canary}`,
+      path: canary,
+      url: canary,
+      errno: canary,
+    });
     (error as any).cause = error;
-    expect(safeError(error)).toEqual({ code: "UNKNOWN", causes: [{ code: "UNKNOWN" }, { code: "UNKNOWN" }, { code: "UNKNOWN" }] });
+    expect(safeError(error)).toEqual({
+      code: "UNKNOWN",
+      causes: [{ code: "UNKNOWN" }, { code: "UNKNOWN" }, { code: "UNKNOWN" }],
+    });
     expect(JSON.stringify(safeError(error))).not.toContain(canary);
   } finally {
     db.close();
@@ -50,8 +65,12 @@ test("safe error allowlists real Bun and SQLite shapes without arbitrary fields 
 });
 
 // These responses have the same quarantine contract, but different safe metadata.
-const rejectedResponse = { ok: false, error_code: 429, description: canary,
-  parameters: { retry_after: 12, other: canary } };
+const rejectedResponse = {
+  ok: false,
+  error_code: 429,
+  description: canary,
+  parameters: { retry_after: 12, other: canary },
+};
 const sendFailures = [
   {
     name: "HTTP rejection preserves numeric Telegram diagnostics",
@@ -70,23 +89,39 @@ const sendFailures = [
   },
   {
     name: "response-body timeout preserves its classification",
-    respond: () => new Response(new ReadableStream({ start(controller) {
-      controller.error(new DOMException(canary, "TimeoutError"));
-    } })),
+    respond: () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new DOMException(canary, "TimeoutError"));
+          },
+        }),
+      ),
     expected: { code: "TimeoutError" },
   },
   {
     name: "response-body abort preserves its classification",
-    respond: () => new Response(new ReadableStream({ start(controller) {
-      controller.error(new DOMException(canary, "AbortError"));
-    } })),
+    respond: () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new DOMException(canary, "AbortError"));
+          },
+        }),
+      ),
     expected: { code: "AbortError" },
   },
   {
     name: "HTTP response-body disconnection preserves status and network cause",
-    respond: () => new Response(new ReadableStream({ start(controller) {
-      controller.error(Object.assign(new TypeError(canary), { code: "ECONNRESET" }));
-    } }), { status: 503 }),
+    respond: () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(Object.assign(new TypeError(canary), { code: "ECONNRESET" }));
+          },
+        }),
+        { status: 503 },
+      ),
     expected: { code: "HTTP_ERROR", http_status: 503, causes: [{ code: "ECONNRESET" }] },
   },
   {
@@ -96,7 +131,9 @@ const sendFailures = [
   },
   {
     name: "timeout records its classification, not the exception message",
-    respond: () => { throw new DOMException(canary, "TimeoutError"); },
+    respond: () => {
+      throw new DOMException(canary, "TimeoutError");
+    },
     expected: { code: "TimeoutError" },
   },
 ];
@@ -119,14 +156,22 @@ for (const { name, respond, expected } of sendFailures) {
       expect(persistence.findUrl(db, 2)).toBeNull();
       expect(sends).toBe(1);
       // A failed response does not prove Telegram did not send it: never retry automatically.
-      expect(db.query("SELECT id, telegram_message_id FROM pending_deliveries").all())
-        .toEqual([{ id: 1, telegram_message_id: null }]);
+      expect(db.query("SELECT id, telegram_message_id FROM pending_deliveries").all()).toEqual([
+        { id: 1, telegram_message_id: null },
+      ]);
       const events = log.mock.calls.map(([line]) => JSON.parse(String(line)));
-      const failures = events.filter(e => e.event === "failure");
+      const failures = events.filter((e) => e.event === "failure");
       expect(failures).toEqual([expect.objectContaining({ stage: "telegram_send", story_id: 1, ...expected })]);
       const failure = failures[0];
-      expect(events.at(-1)).toMatchObject({ event: "run_end", sent: 0, quarantined: 1, skipped: 0, failures: 1, duration_ms: expect.any(Number) });
-      expect(new Set(events.map(e => e.run_id)).size).toBe(1);
+      expect(events.at(-1)).toMatchObject({
+        event: "run_end",
+        sent: 0,
+        quarantined: 1,
+        skipped: 0,
+        failures: 1,
+        duration_ms: expect.any(Number),
+      });
+      expect(new Set(events.map((e) => e.run_id)).size).toBe(1);
       const row = db.query("SELECT diagnostic FROM pending_deliveries WHERE id=1").get() as { diagnostic: string };
       expect(JSON.parse(row.diagnostic)).toEqual(failure);
       expect(JSON.stringify(events) + row.diagnostic).not.toContain(canary);
@@ -139,7 +184,9 @@ for (const { name, respond, expected } of sendFailures) {
 
 test("diagnostic write failure reports separately, preserves intent, and stops", async () => {
   const db = memoryDb();
-  db.exec("CREATE TRIGGER fail_diagnostic BEFORE UPDATE OF diagnostic ON pending_deliveries WHEN NEW.id=1 BEGIN SELECT RAISE(ABORT, 'CANARY-token-chat-url-title-body'); END");
+  db.exec(
+    "CREATE TRIGGER fail_diagnostic BEFORE UPDATE OF diagnostic ON pending_deliveries WHEN NEW.id=1 BEGIN SELECT RAISE(ABORT, 'CANARY-token-chat-url-title-body'); END",
+  );
   const log = spyOn(console, "error").mockImplementation(() => {});
   stubStories(() => {
     throw Object.assign(new TypeError(canary), { code: "ECONNREFUSED", errno: 0 });
@@ -149,7 +196,10 @@ test("diagnostic write failure reports separately, preserves intent, and stops",
     await runCron(db, canary, canary, "https://example.test");
     const events = log.mock.calls.map(([line]) => JSON.parse(String(line)));
 
-    expect(events.filter(e => e.event === "failure").map(e => e.stage)).toEqual(["telegram_send", "diagnostic_update"]);
+    expect(events.filter((e) => e.event === "failure").map((e) => e.stage)).toEqual([
+      "telegram_send",
+      "diagnostic_update",
+    ]);
     expect(db.query("SELECT diagnostic FROM pending_deliveries WHERE id=1").get()).toEqual({ diagnostic: "intent" });
     // A diagnostic-write error adds an event, not a second story failure.
     expect(events.at(-1)).toMatchObject({ quarantined: 1, failures: 1 });
@@ -162,9 +212,21 @@ test("diagnostic write failure reports separately, preserves intent, and stops",
 
 test("untrusted error metadata, app codes, and numeric bounds cannot leak credentials", () => {
   for (const error of [
-    { message: canary, stack: canary, path: canary, url: canary, code: canary, name: canary, cause: { code: canary, name: canary } },
+    {
+      message: canary,
+      stack: canary,
+      path: canary,
+      url: canary,
+      code: canary,
+      name: canary,
+      cause: { code: canary, name: canary },
+    },
     { code: `SQLITE_IOERR_${canary}`, errno: canary, name: canary },
-    new AppError(canary, canary, { http_status: canary as any, telegram_error_code: canary as any, retry_after: canary as any }),
+    new AppError(canary, canary, {
+      http_status: canary as any,
+      telegram_error_code: canary as any,
+      retry_after: canary as any,
+    }),
     new AppError("HTTP_ERROR", canary, { http_status: 999, telegram_error_code: -1, retry_after: 86401 }),
   ]) {
     expect(JSON.stringify(safeError(error))).not.toContain(canary);
@@ -177,7 +239,9 @@ test("history lookup failure stops before sending", async () => {
   const db = memoryDb();
   const log = spyOn(console, "error").mockImplementation(() => {});
   const error = Object.assign(new Error(canary), { code: "SQLITE_IOERR_WRITE", errno: 778 });
-  const mock = spyOn(persistence, "hasStory").mockImplementation(() => { throw error; });
+  const mock = spyOn(persistence, "hasStory").mockImplementation(() => {
+    throw error;
+  });
   let sends = 0;
   globalThis.fetch = (async (input: any) => {
     const url = String(input);
@@ -192,7 +256,9 @@ test("history lookup failure stops before sending", async () => {
 
     const events = log.mock.calls.map(([line]) => JSON.parse(String(line)));
 
-    expect(events.filter(e => e.event === "failure")).toEqual([expect.objectContaining({ stage: "history", story_id: 1 })]);
+    expect(events.filter((e) => e.event === "failure")).toEqual([
+      expect.objectContaining({ stage: "history", story_id: 1 }),
+    ]);
     expect(events.at(-1)).toMatchObject({ sent: 0, quarantined: 0, failures: 1, failed: true });
     expect(sends).toBe(0);
     expect(JSON.stringify(events)).not.toContain(canary);
@@ -207,7 +273,9 @@ test("pending-intent lookup failure stops before sending", async () => {
   const db = memoryDb();
   const log = spyOn(console, "error").mockImplementation(() => {});
   const error = Object.assign(new Error(canary), { code: "SQLITE_IOERR_WRITE", errno: 778 });
-  const mock = spyOn(delivery, "isPending").mockImplementation(() => { throw error; });
+  const mock = spyOn(delivery, "isPending").mockImplementation(() => {
+    throw error;
+  });
   let sends = 0;
   globalThis.fetch = (async (input: any) => {
     const url = String(input);
@@ -222,7 +290,9 @@ test("pending-intent lookup failure stops before sending", async () => {
 
     const events = log.mock.calls.map(([line]) => JSON.parse(String(line)));
 
-    expect(events.filter(e => e.event === "failure")).toEqual([expect.objectContaining({ stage: "pending", story_id: 1 })]);
+    expect(events.filter((e) => e.event === "failure")).toEqual([
+      expect.objectContaining({ stage: "pending", story_id: 1 }),
+    ]);
     expect(events.at(-1)).toMatchObject({ sent: 0, quarantined: 0, failures: 1, failed: true });
     expect(sends).toBe(0);
     expect(JSON.stringify(events)).not.toContain(canary);
@@ -237,7 +307,9 @@ test("claim failure stops before sending", async () => {
   const db = memoryDb();
   const log = spyOn(console, "error").mockImplementation(() => {});
   const error = Object.assign(new Error(canary), { code: "SQLITE_IOERR_WRITE", errno: 778 });
-  const mock = spyOn(delivery, "claimDelivery").mockImplementation(() => { throw error; });
+  const mock = spyOn(delivery, "claimDelivery").mockImplementation(() => {
+    throw error;
+  });
   let sends = 0;
   globalThis.fetch = (async (input: any) => {
     const url = String(input);
@@ -252,7 +324,9 @@ test("claim failure stops before sending", async () => {
 
     const events = log.mock.calls.map(([line]) => JSON.parse(String(line)));
 
-    expect(events.filter(e => e.event === "failure")).toEqual([expect.objectContaining({ stage: "claim", story_id: 1 })]);
+    expect(events.filter((e) => e.event === "failure")).toEqual([
+      expect.objectContaining({ stage: "claim", story_id: 1 }),
+    ]);
     expect(events.at(-1)).toMatchObject({ sent: 0, quarantined: 0, failures: 1, failed: true });
     expect(sends).toBe(0);
     expect(JSON.stringify(events)).not.toContain(canary);
@@ -267,7 +341,9 @@ test("formatting failure rejects the run without sending", async () => {
   const db = memoryDb();
   const log = spyOn(console, "error").mockImplementation(() => {});
   const error = Object.assign(new Error(canary), { code: "SQLITE_IOERR_WRITE", errno: 778 });
-  const mock = spyOn(formatting, "formatPost").mockImplementation(() => { throw error; });
+  const mock = spyOn(formatting, "formatPost").mockImplementation(() => {
+    throw error;
+  });
   let sends = 0;
   globalThis.fetch = (async (input: any) => {
     const url = String(input);
@@ -282,7 +358,9 @@ test("formatting failure rejects the run without sending", async () => {
 
     const events = log.mock.calls.map(([line]) => JSON.parse(String(line)));
 
-    expect(events.filter(e => e.event === "failure")).toEqual([expect.objectContaining({ stage: "format", story_id: 1 })]);
+    expect(events.filter((e) => e.event === "failure")).toEqual([
+      expect.objectContaining({ stage: "format", story_id: 1 }),
+    ]);
     expect(events.at(-1)).toMatchObject({ sent: 0, quarantined: 0, failures: 1, failed: true });
     expect(sends).toBe(0);
     expect(JSON.stringify(events)).not.toContain(canary);
@@ -310,7 +388,9 @@ test("invalid story rejects the run without sending", async () => {
 
     const events = log.mock.calls.map(([line]) => JSON.parse(String(line)));
 
-    expect(events.filter(e => e.event === "failure")).toEqual([expect.objectContaining({ stage: "validation", story_id: 1 })]);
+    expect(events.filter((e) => e.event === "failure")).toEqual([
+      expect.objectContaining({ stage: "validation", story_id: 1 }),
+    ]);
     expect(events.at(-1)).toMatchObject({ sent: 0, quarantined: 0, failures: 1, failed: true });
     expect(sends).toBe(0);
     expect(JSON.stringify(events)).not.toContain(canary);
@@ -331,7 +411,7 @@ test("missing credentials fail safely before opening the database", async () => 
 
     const events = log.mock.calls.map(([line]) => JSON.parse(String(line)));
 
-    expect(events.find(e => e.event === "failure")).toMatchObject({ stage: "config", code: "CONFIG_TOKEN" });
+    expect(events.find((e) => e.event === "failure")).toMatchObject({ stage: "config", code: "CONFIG_TOKEN" });
     expect(open).not.toHaveBeenCalled();
     expect(JSON.stringify(events)).not.toContain(canary);
   } finally {
@@ -357,7 +437,7 @@ test("database-open failure logs a safe schema classification", async () => {
 
     const events = log.mock.calls.map(([line]) => JSON.parse(String(line)));
 
-    expect(events.find(e => e.event === "failure")).toMatchObject({ stage: "db_open", code: "DATABASE_SCHEMA" });
+    expect(events.find((e) => e.event === "failure")).toMatchObject({ stage: "db_open", code: "DATABASE_SCHEMA" });
     expect(JSON.stringify(events)).not.toContain(canary);
   } finally {
     open.mockRestore();
@@ -377,17 +457,21 @@ test("cleanup logs its own failure without replacing the original network error"
   const db = memoryDb();
   const log = spyOn(console, "error").mockImplementation(() => {});
   const open = spyOn(persistence, "openDatabase").mockImplementation(() => db);
-  const close = spyOn(db, "close").mockImplementation(() => { throw new Error(canary); });
+  const close = spyOn(db, "close").mockImplementation(() => {
+    throw new Error(canary);
+  });
   const original = Object.assign(new TypeError(canary), { code: "ECONNREFUSED", errno: 0 });
-  globalThis.fetch = (async () => { throw original; }) as unknown as typeof fetch;
+  globalThis.fetch = (async () => {
+    throw original;
+  }) as unknown as typeof fetch;
 
   try {
     await expect(executeCron()).rejects.toBe(original);
 
     const events = log.mock.calls.map(([line]) => JSON.parse(String(line)));
 
-    expect(events.filter(e => e.event === "failure").map(e => e.stage)).toEqual(["hn_top", "db_close"]);
-    expect(new Set(events.map(e => e.run_id)).size).toBe(1);
+    expect(events.filter((e) => e.event === "failure").map((e) => e.stage)).toEqual(["hn_top", "db_close"]);
+    expect(new Set(events.map((e) => e.run_id)).size).toBe(1);
     expect(events.at(-1)).toMatchObject({ failures: 2, failed: true });
     expect(JSON.stringify(events)).not.toContain(canary);
   } finally {
@@ -403,9 +487,18 @@ test("cleanup logs its own failure without replacing the original network error"
 });
 
 test("unknown errors serialize only allowlisted causes within a bounded diagnostic", () => {
-  const error = { code: canary, message: canary, stack: canary, path: canary, url: canary,
-    cause: Object.assign(new TypeError(canary), { code: "ECONNREFUSED", errno: 0,
-      cause: { name: canary, code: canary } }) };
+  const error = {
+    code: canary,
+    message: canary,
+    stack: canary,
+    path: canary,
+    url: canary,
+    cause: Object.assign(new TypeError(canary), {
+      code: "ECONNREFUSED",
+      errno: 0,
+      cause: { name: canary, code: canary },
+    }),
+  };
 
   const diagnostic = safeError(error);
 
@@ -417,8 +510,11 @@ test("unknown errors serialize only allowlisted causes within a bounded diagnost
 test("quarantined stories are skipped on the next run, with fresh run IDs and accurate counters", async () => {
   const db = memoryDb();
   const log = spyOn(console, "error").mockImplementation(() => {});
-  const error = { code: canary, message: canary,
-    cause: Object.assign(new TypeError(canary), { code: "ECONNREFUSED", errno: 0, cause: { code: canary } }) };
+  const error = {
+    code: canary,
+    message: canary,
+    cause: Object.assign(new TypeError(canary), { code: "ECONNREFUSED", errno: 0, cause: { code: canary } }),
+  };
   let sends = 0;
   globalThis.fetch = (async (input: any) => {
     const url = String(input);
@@ -433,13 +529,16 @@ test("quarantined stories are skipped on the next run, with fresh run IDs and ac
     await runCron(db, canary, canary, "https://example.test");
     await runCron(db, canary, canary, "https://example.test");
     const events = log.mock.calls.map(([line]) => JSON.parse(String(line)));
-    const ends = events.filter(e => e.event === "run_end");
+    const ends = events.filter((e) => e.event === "run_end");
     expect(ends[0]).toMatchObject({ quarantined: 1, skipped: 0, failures: 1, sent: 0 });
     expect(ends[1]).toMatchObject({ quarantined: 0, skipped: 2, failures: 0, sent: 0 });
     expect(ends[0].run_id).not.toBe(ends[1].run_id);
     expect(sends).toBe(1);
     const diagnostic = (db.query("SELECT diagnostic FROM pending_deliveries WHERE id=1").get() as any).diagnostic;
-    expect(JSON.parse(diagnostic)).toMatchObject({ code: "UNKNOWN", causes: [{ code: "ECONNREFUSED", errno: 0 }, { code: "UNKNOWN" }] });
+    expect(JSON.parse(diagnostic)).toMatchObject({
+      code: "UNKNOWN",
+      causes: [{ code: "ECONNREFUSED", errno: 0 }, { code: "UNKNOWN" }],
+    });
     expect(diagnostic.length).toBeLessThan(1024);
     expect(JSON.stringify(events) + diagnostic).not.toContain(canary);
   } finally {

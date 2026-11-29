@@ -9,7 +9,8 @@ import { localFetch } from "./local-fetch";
 test("generated site is delivered through the production handler with exact GET/HEAD assets", async () => {
   const db = new Database(":memory:");
   try {
-    const request = (path: string, method = "GET") => handleRequest(new Request(`http://localhost${path}`, { method }), db);
+    const request = (path: string, method = "GET") =>
+      handleRequest(new Request(`http://localhost${path}`, { method }), db);
     for (const [path, filename, mime] of [
       ["/", "index.html", "text/html"],
       ["/robots.txt", "robots.txt", "text/plain"],
@@ -39,27 +40,45 @@ test("generated site is delivered through the production handler with exact GET/
     expect(html).not.toContain("twitter:image");
     expect(html).toContain('<main id="directory" class="columns"');
     expect(html.match(/<h1>/g)).toHaveLength(1);
-    expect(html).toContain('https://github.com/phil-r/hackernewsbot');
-    expect(html).toContain('https://github.com/phil-r/awesome-hacker-news');
+    expect(html).toContain("https://github.com/phil-r/hackernewsbot");
+    expect(html).toContain("https://github.com/phil-r/awesome-hacker-news");
     expect(html).toContain('aria-label="Source code for ');
-    expect(html).not.toContain('<script');
-    for (const group of news.sources) for (const entry of group.items) {
-      if (entry.url !== undefined) expect(html).toContain(`href="${Bun.escapeHTML(entry.url)}"`);
-      else expect(html).toContain(`${Bun.escapeHTML(entry.name)}: ${Bun.escapeHTML(entry.textReference)}`);
-    }
-    expect(await request('/robots.txt').text()).toContain(`Sitemap: ${canonicalURL}sitemap.xml`);
-    const sitemap = await request('/sitemap.xml').text();
+    expect(html).not.toContain("<script");
+    for (const group of news.sources)
+      for (const entry of group.items) {
+        if (entry.url !== undefined) expect(html).toContain(`href="${Bun.escapeHTML(entry.url)}"`);
+        else expect(html).toContain(`${Bun.escapeHTML(entry.name)}: ${Bun.escapeHTML(entry.textReference)}`);
+      }
+    expect(await request("/robots.txt").text()).toContain(`Sitemap: ${canonicalURL}sitemap.xml`);
+    const sitemap = await request("/sitemap.xml").text();
     expect(sitemap.match(/<loc>/g)).toHaveLength(1);
     expect(sitemap).toContain(`<loc>${Bun.escapeHTML(canonicalURL)}</loc>`);
-    expect(sitemap).not.toContain('lastmod');
+    expect(sitemap).not.toContain("lastmod");
     const license = await Bun.file(Bun.resolveSync("awesome-hacker-news/LICENSE", import.meta.dir)).text();
     expect(html).toContain(`<!-- awesome-hacker-news dataset license:\n${license}\n-->`);
-    expect(html).toContain('<!-- GitHub icon: Font Awesome (https://fontawesome.com/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); SVG CSS and ARIA attributes modified. -->');
+    expect(html).toContain(
+      "<!-- GitHub icon: Font Awesome (https://fontawesome.com/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); SVG CSS and ARIA attributes modified. -->",
+    );
     expect(html).not.toContain("<small>GitHub icon:");
     expect(html).not.toContain("third-party-licenses.txt");
-    for (const path of ['/third-party-licenses.txt', '/index.html', '/cron', '/missing', '/styles.css', '/app/render.ts', '/.env', '/data.sqlite', '/%2e%2e/.env', '/%2Frobots.txt', '/robots.txt/extra', '/sitemap.xml/', '/toString', '/__proto__']) {
+    for (const path of [
+      "/third-party-licenses.txt",
+      "/index.html",
+      "/cron",
+      "/missing",
+      "/styles.css",
+      "/app/render.ts",
+      "/.env",
+      "/data.sqlite",
+      "/%2e%2e/.env",
+      "/%2Frobots.txt",
+      "/robots.txt/extra",
+      "/sitemap.xml/",
+      "/toString",
+      "/__proto__",
+    ]) {
       expect(request(path).status).toBe(404);
-      expect(request(path, 'HEAD').status).toBe(404);
+      expect(request(path, "HEAD").status).toBe(404);
     }
   } finally {
     db.close();
@@ -67,6 +86,6 @@ test("generated site is delivered through the production handler with exact GET/
 });
 
 test("test network escape hatch rejects external URLs and credentials", () => {
-  for (const url of ['https://example.com', 'http://localhost:9000', 'http://user:pass@127.0.0.1:9000'])
-    expect(() => localFetch(url)).toThrow('loopback');
+  for (const url of ["https://example.com", "http://localhost:9000", "http://user:pass@127.0.0.1:9000"])
+    expect(() => localFetch(url)).toThrow("loopback");
 });

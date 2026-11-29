@@ -20,8 +20,7 @@ export function decode(shortId: string): number {
     const digit = alphabet.indexOf(char);
     if (digit < 0) throw new Error("Invalid short ID");
     value = value * BigInt(alphabet.length) + BigInt(digit);
-    if (value > BigInt(Number.MAX_SAFE_INTEGER))
-      throw new Error("Invalid short ID");
+    if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Invalid short ID");
   }
   return Number(value);
 }

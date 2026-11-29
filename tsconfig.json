@@ -3,18 +3,11 @@
     "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "types": [
-      "bun"
-    ],
+    "types": ["bun"],
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": true
   },
-  "include": [
-    "src",
-    "scripts",
-    "tests",
-    "app"
-  ]
+  "include": ["src", "scripts", "tests", "app"]
 }

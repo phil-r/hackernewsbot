@@ -14,21 +14,25 @@ function href(url: string): string {
 }
 
 function sourceLink(source: Source, github: string): string {
-  const repository = source.source?.type === "github"
-    ? `<a class="icon-link" aria-label="Source code for ${Bun.escapeHTML(source.name)}" target="_blank" href="${href(source.source.url)}">${github}</a>`
-    : "";
+  const repository =
+    source.source?.type === "github"
+      ? `<a class="icon-link" aria-label="Source code for ${Bun.escapeHTML(source.name)}" target="_blank" href="${href(source.source.url)}">${github}</a>`
+      : "";
   const author = source.author
-    ? ` by ${source.author.url
-      ? `<a class="link" target="_blank" href="${href(source.author.url)}">${Bun.escapeHTML(source.author.name)}</a>`
-      : Bun.escapeHTML(source.author.name)}`
+    ? ` by ${
+        source.author.url
+          ? `<a class="link" target="_blank" href="${href(source.author.url)}">${Bun.escapeHTML(source.author.name)}</a>`
+          : Bun.escapeHTML(source.author.name)
+      }`
     : "";
   if (!("url" in source) && typeof source.textReference !== "string") {
     throw new Error("Missing dataset URL or text reference");
   }
   const name = Bun.escapeHTML(source.name);
-  const entry = "url" in source
-    ? `<a class="link" target="_blank" href="${href(source.url!)}">${name}</a>`
-    : `${name}: ${Bun.escapeHTML(source.textReference)}`;
+  const entry =
+    "url" in source
+      ? `<a class="link" target="_blank" href="${href(source.url!)}">${name}</a>`
+      : `${name}: ${Bun.escapeHTML(source.textReference)}`;
   return `<li>${entry}${repository}${author}</li>`;
 }
 
@@ -38,15 +42,19 @@ export async function renderPage(css: string, sources: Sources, canonicalURL = s
     Bun.file(new URL("./images/github.svg", import.meta.url)).text(),
     Bun.file(Bun.resolveSync("awesome-hacker-news/LICENSE", import.meta.dir)).text(),
   ]);
-  const groups = sources.map(group =>
-    `<div class="columns-panel"><div class="columns-panel-content">` +
-    `<h2>${Bun.escapeHTML(group.name)}</h2><ul>` +
-    group.items.map(source => sourceLink(source, github)).join("") +
-    `</ul></div></div>`
-  ).join("");
+  const groups = sources
+    .map(
+      (group) =>
+        `<div class="columns-panel"><div class="columns-panel-content">` +
+        `<h2>${Bun.escapeHTML(group.name)}</h2><ul>` +
+        group.items.map((source) => sourceLink(source, github)).join("") +
+        `</ul></div></div>`,
+    )
+    .join("");
 
   // CSS and local SVG files are trusted build inputs, not dataset text.
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><!-- awesome-hacker-news dataset license:
+  return (
+    `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><!-- awesome-hacker-news dataset license:
 ${datasetLicense}
 -->` +
     `<meta name="viewport" content="width=device-width, initial-scale=1">` +
@@ -68,5 +76,6 @@ ${datasetLicense}
     `<a class="link" target="_blank" href="https://github.com/phil-r/awesome-hacker-news">Contribute directory entries</a> · ` +
     `<a class="link" href="https://github.com/phil-r/hackernewsbot">Website source</a>` +
     `<!-- GitHub icon: Font Awesome (https://fontawesome.com/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); SVG CSS and ARIA attributes modified. -->` +
-    `</footer></body></html>`;
+    `</footer></body></html>`
+  );
 }

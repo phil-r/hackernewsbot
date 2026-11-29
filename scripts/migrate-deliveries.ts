@@ -17,7 +17,9 @@ try {
   console.error(JSON.stringify(safeError(error)));
   process.exitCode = 1;
 } finally {
-  try { db?.close(); } catch (error) {
+  try {
+    db?.close();
+  } catch (error) {
     console.error(JSON.stringify(safeError(error)));
     process.exitCode = 1;
   }

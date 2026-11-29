@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import news from "awesome-hacker-news";
 import { renderPage } from "./render.ts";
 
-type Source = typeof news.sources[number]["items"][number];
+type Source = (typeof news.sources)[number]["items"][number];
 const render = (entry: Source) => renderPage("", [{ name: "Test", items: [entry] }]);
 
 test("renders the published active dataset, including Gopher, without graveyard entries", async () => {
@@ -29,26 +29,30 @@ test("actual links still require HTTP(S), including author and repository URLs",
     await expect(render({ name: "Bad", url })).rejects.toThrow();
     await expect(render({ name: "Bad", textReference: "safe text", url } as unknown as Source)).rejects.toThrow();
     await expect(render({ name: "Bad", url: "https://example.com", author: { name: "Bad", url } })).rejects.toThrow();
-    await expect(render({ name: "Bad", textReference: "safe text", source: { type: "github", url } })).rejects.toThrow();
+    await expect(
+      render({ name: "Bad", textReference: "safe text", source: { type: "github", url } }),
+    ).rejects.toThrow();
   }
 });
 
 test("broken entries fail rather than disappearing or falling back to text", async () => {
   await expect(render({ name: "Missing" } as Source)).rejects.toThrow("Missing dataset URL or text reference");
-  await expect(render({ name: "Broken", url: undefined, textReference: "fallback" } as unknown as Source)).rejects.toThrow();
+  await expect(
+    render({ name: "Broken", url: undefined, textReference: "fallback" } as unknown as Source),
+  ).rejects.toThrow();
 });
 
 test("keeps section headings and keyboard skip navigation without a category menu", async () => {
   const sources = [
-    { name: 'Web & <readers>', items: [{ name: 'Reader', url: 'https://example.com' }] },
-    { name: 'Web & <readers>', items: [] },
+    { name: "Web & <readers>", items: [{ name: "Reader", url: "https://example.com" }] },
+    { name: "Web & <readers>", items: [] },
   ];
   const html = await renderPage("", sources);
   expect(html).toContain('<a class="skip-link link" href="#directory">Skip to directory</a>');
   expect(html).toContain('<main id="directory" class="columns" tabindex="-1"');
-  expect(html).not.toContain('<nav');
+  expect(html).not.toContain("<nav");
   expect(html).not.toContain('href="#category-');
   expect(html.match(/<h2>Web &amp; &lt;readers&gt;<\/h2>/g)).toHaveLength(2);
   expect(html).toContain('target="_blank" href="https://example.com"');
-  expect(html).not.toContain('<script');
+  expect(html).not.toContain("<script");
 });

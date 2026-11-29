@@ -63,8 +63,7 @@ test("fixed Python short IDs, including historical IDs and leading zero aliases"
   }
   for (const invalid of ["", "0", "1", "l", "o", "I", "O", "!", "ZZZZZZZZZZZZZZZZZZ"])
     expect(() => decode(invalid)).toThrow();
-  for (const invalid of [-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])
-    expect(() => encode(invalid)).toThrow();
+  for (const invalid of [-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) expect(() => encode(invalid)).toThrow();
 });
 
 test("complete external and self posts preserve message layout and buttons", () => {
@@ -72,29 +71,45 @@ test("complete external and self posts preserve message layout and buttons", () 
   const discussion = "https://news.ycombinator.com/item?id=21447853";
   const shortDiscussion = `${base}/c/4c9fp`;
   expect(formatPost({ ...story, url: "https://example.com", descendants: 12 }, base, now)).toEqual({
-    id: story.id, title: story.title, score: story.score,
+    id: story.id,
+    title: story.title,
+    score: story.score,
     text: null,
-    message: "<b>Café 🚀</b> (🔥 Score: 150+ in 4 hours)\n\n<b>Link:</b> https://readhacker.news/s/4c9fp\n<b>Comments:</b> https://readhacker.news/c/4c9fp\n",
-    buttons: [{ text: "Read", url: "https://example.com" }, { text: "12+ Comments", url: discussion }],
+    message:
+      "<b>Café 🚀</b> (🔥 Score: 150+ in 4 hours)\n\n<b>Link:</b> https://readhacker.news/s/4c9fp\n<b>Comments:</b> https://readhacker.news/c/4c9fp\n",
+    buttons: [
+      { text: "Read", url: "https://example.com" },
+      { text: "12+ Comments", url: discussion },
+    ],
     url: "https://example.com",
     shortUrl: `${base}/s/4c9fp`,
     shortHnUrl: shortDiscussion,
   });
   const text = "hello<p>&#x27;world&#x27; &#x2F; <b>bold</b>";
   expect(formatPost({ ...story, text }, base, now)).toEqual({
-    id: story.id, title: story.title, score: story.score, text,
-    message: "<b>Café 🚀</b> (🔥 Score: 150+ in 4 hours)\n\n<b>Link:</b> https://readhacker.news/c/4c9fp\n\nhello\n'world' / <b>bold</b>\n",
+    id: story.id,
+    title: story.title,
+    score: story.score,
+    text,
+    message:
+      "<b>Café 🚀</b> (🔥 Score: 150+ in 4 hours)\n\n<b>Link:</b> https://readhacker.news/c/4c9fp\n\nhello\n'world' / <b>bold</b>\n",
     buttons: [{ text: "0+ Comments", url: discussion }],
-    url: discussion, shortUrl: shortDiscussion, shortHnUrl: shortDiscussion,
+    url: discussion,
+    shortUrl: shortDiscussion,
+    shortHnUrl: shortDiscussion,
   });
-  expect(formatPost({ ...story, text: "" }, base, now).message).toBe(
-    formatPost(story, base, now).message,
-  );
+  expect(formatPost({ ...story, text: "" }, base, now).message).toBe(formatPost(story, base, now).message);
 });
 
 test("intentional HTML safety differences: escape title, strip unsupported tags only", () => {
-  const post = formatPost({ ...story, title: "A & B < C > D", text: '<div>x</div><p><i>yes</i> <a href="https://example.com">link</a></p>' }, base, story.time * 1000);
-  expect(post.message).toBe('<b>A &amp; B &lt; C &gt; D</b> (🔥 Score: 150+ just now)\n\n<b>Link:</b> https://readhacker.news/c/4c9fp\n\nx\n<i>yes</i> <a href="https://example.com">link</a>\n');
+  const post = formatPost(
+    { ...story, title: "A & B < C > D", text: '<div>x</div><p><i>yes</i> <a href="https://example.com">link</a></p>' },
+    base,
+    story.time * 1000,
+  );
+  expect(post.message).toBe(
+    '<b>A &amp; B &lt; C &gt; D</b> (🔥 Score: 150+ just now)\n\n<b>Link:</b> https://readhacker.news/c/4c9fp\n\nx\n<i>yes</i> <a href="https://example.com">link</a>\n',
+  );
 });
 
 test("title commands are inert without changing readable text, source, or links", () => {
@@ -102,31 +117,61 @@ test("title commands are inert without changing readable text, source, or links"
     ["/teamwork", "/\u200Bteamwork"],
     ["Try /teamwork and (/start@some_bot), /a_1!", "Try /\u200Bteamwork and (/\u200Bstart@some_bot), /\u200Ba_1!"],
     ["&#47;teamwork &amp; &#x2f;help &lt;tag&gt;", "/\u200Bteamwork &amp; /\u200Bhelp &lt;tag&gt;"],
-    ["https://example.com/teamwork?q=/start & www.example.com/help", "https://example.com/teamwork?q=/start &amp; www.example.com/help"],
+    [
+      "https://example.com/teamwork?q=/start & www.example.com/help",
+      "https://example.com/teamwork?q=/start &amp; www.example.com/help",
+    ],
     ["example.com/?next=/teamwork", "example.com/?next=/teamwork"],
     ["example.com#/teamwork /help", "example.com#/teamwork /\u200Bhelp"],
     ["/start example.com?next=/teamwork /help", "/\u200Bstart example.com?next=/teamwork /\u200Bhelp"],
-    ["/start sub.example-site.co.uk:8080/path?q=/help#/teamwork /end", "/\u200Bstart sub.example-site.co.uk:8080/path?q=/help#/teamwork /\u200Bend"],
-    ["https://example.com/?next=/teamwork#/help /start www.example.com?next=/teamwork#/help /end", "https://example.com/?next=/teamwork#/help /\u200Bstart www.example.com?next=/teamwork#/help /\u200Bend"],
+    [
+      "/start sub.example-site.co.uk:8080/path?q=/help#/teamwork /end",
+      "/\u200Bstart sub.example-site.co.uk:8080/path?q=/help#/teamwork /\u200Bend",
+    ],
+    [
+      "https://example.com/?next=/teamwork#/help /start www.example.com?next=/teamwork#/help /end",
+      "https://example.com/?next=/teamwork#/help /\u200Bstart www.example.com?next=/teamwork#/help /\u200Bend",
+    ],
     ['Read "https://example.com"—/teamwork', 'Read "https://example.com"—/\u200Bteamwork'],
-    ["Read 'https://example.com/?next=/login#/help'—/teamwork", "Read 'https://example.com/?next=/login#/help'—/\u200Bteamwork"],
+    [
+      "Read 'https://example.com/?next=/login#/help'—/teamwork",
+      "Read 'https://example.com/?next=/login#/help'—/\u200Bteamwork",
+    ],
     ["Read “www.example.com?next=/login#/help”—/teamwork", "Read “www.example.com?next=/login#/help”—/\u200Bteamwork"],
     ["Read ‘example.com/?next=/login#/help’—/teamwork", "Read ‘example.com/?next=/login#/help’—/\u200Bteamwork"],
-    ["Read `https://example.com?next=/login#/help`—/teamwork", "Read `https://example.com?next=/login#/help`—/\u200Bteamwork"],
-    ["Read &quot;https://example.com?next=/login#/help&quot;—/teamwork", 'Read "https://example.com?next=/login#/help"—/\u200Bteamwork'],
+    [
+      "Read `https://example.com?next=/login#/help`—/teamwork",
+      "Read `https://example.com?next=/login#/help`—/\u200Bteamwork",
+    ],
+    [
+      "Read &quot;https://example.com?next=/login#/help&quot;—/teamwork",
+      'Read "https://example.com?next=/login#/help"—/\u200Bteamwork',
+    ],
     ["https://example.com/?q=O'Reilly&next=/help", "https://example.com/?q=O'Reilly&amp;next=/help"],
-    ["Read 'https://example.com/?q=O'Reilly&next=/help'—/teamwork", "Read 'https://example.com/?q=O'Reilly&amp;next=/help'—/\u200Bteamwork"],
-    ["Read ‘example.com/?q=O’Reilly&next=/help’—/teamwork", "Read ‘example.com/?q=O’Reilly&amp;next=/help’—/\u200Bteamwork"],
+    [
+      "Read 'https://example.com/?q=O'Reilly&next=/help'—/teamwork",
+      "Read 'https://example.com/?q=O'Reilly&amp;next=/help'—/\u200Bteamwork",
+    ],
+    [
+      "Read ‘example.com/?q=O’Reilly&next=/help’—/teamwork",
+      "Read ‘example.com/?q=O’Reilly&amp;next=/help’—/\u200Bteamwork",
+    ],
     ["[2001:db8::1]/?next=/login", "[2001:db8::1]/?next=/login"],
     ["/start [2001:db8::1]:8080/?next=/login /end", "/\u200Bstart [2001:db8::1]:8080/?next=/login /\u200Bend"],
     ['Read "[2001:db8::1]:443/?next=/login"—/teamwork', 'Read "[2001:db8::1]:443/?next=/login"—/\u200Bteamwork'],
     ["192.168.1.1/?next=/login", "192.168.1.1/?next=/login"],
     ["例子.中国/?next=/help", "例子.中国/?next=/help"],
-    ["/start 192.168.1.1:8080/path?next=/login#/help /end", "/\u200Bstart 192.168.1.1:8080/path?next=/login#/help /\u200Bend"],
+    [
+      "/start 192.168.1.1:8080/path?next=/login#/help /end",
+      "/\u200Bstart 192.168.1.1:8080/path?next=/login#/help /\u200Bend",
+    ],
     ["/start 例子.中国?next=/login#/help /end", "/\u200Bstart 例子.中国?next=/login#/help /\u200Bend"],
     ['"192.168.1.1#/?next=/login"—/help', '"192.168.1.1#/?next=/login"—/\u200Bhelp'],
     ['"例子.中国/#/help"—/start', '"例子.中国/#/help"—/\u200Bstart'],
-    ["https://例子.中国/?next=/help https://192.168.1.1/?next=/login /end", "https://例子.中国/?next=/help https://192.168.1.1/?next=/login /\u200Bend"],
+    [
+      "https://例子.中国/?next=/help https://192.168.1.1/?next=/login /end",
+      "https://例子.中国/?next=/help https://192.168.1.1/?next=/login /\u200Bend",
+    ],
     ["Café 🚀 and/or / 2026", "Café 🚀 and/or / 2026"],
   ] as const) {
     const source = { ...story, title, url: "https://example.com/teamwork" };
@@ -147,17 +192,21 @@ test("title entities decode once before Telegram escaping, without changing stor
     ["Don&#x27;t panic – AT&amp;T", "Don't panic – AT&amp;T"],
     ["Don&#39;t &#X27; &#38; &#x26; &#128640; &#x1F680;", "Don't ' &amp; &amp; 🚀 🚀"],
     ["&quot;quoted&quot; &apos; &copy; &eacute; &mdash;", '"quoted" \' © é —'],
-    ["&lt;b&gt;not bold&lt;/b&gt; &#60;i&#62;not italic&#60;/i&#62;", "&lt;b&gt;not bold&lt;/\u200Bb&gt; &lt;i&gt;not italic&lt;/\u200Bi&gt;"],
+    [
+      "&lt;b&gt;not bold&lt;/b&gt; &#60;i&#62;not italic&#60;/i&#62;",
+      "&lt;b&gt;not bold&lt;/\u200Bb&gt; &lt;i&gt;not italic&lt;/\u200Bi&gt;",
+    ],
     ["&amp;lt;b&amp;gt; &amp;#x27; &amp;amp;", "&amp;lt;b&amp;gt; &amp;#x27; &amp;amp;"],
     ["&#x110000; &#xD800; &#0; &#xZZ; &unknown;", "� � � &amp;#xZZ; &amp;unknown;"],
-    ["Don't panic – Café 🚀 AT&T <b>literal</b> >", "Don't panic – Café 🚀 AT&amp;T &lt;b&gt;literal&lt;/\u200Bb&gt; &gt;"],
+    [
+      "Don't panic – Café 🚀 AT&T <b>literal</b> >",
+      "Don't panic – Café 🚀 AT&amp;T &lt;b&gt;literal&lt;/\u200Bb&gt; &gt;",
+    ],
   ] as const) {
     const source = { ...story, title };
     const post = formatPost(source, base, story.time * 1000);
     expect(post.message).toBe(
-      formatPost(story, base, story.time * 1000).message.replace(
-        `<b>${story.title}</b>`, `<b>${expected}</b>`,
-      ),
+      formatPost(story, base, story.time * 1000).message.replace(`<b>${story.title}</b>`, `<b>${expected}</b>`),
     );
     expect(post.title).toBe(title);
     expect(source.title).toBe(title);
@@ -167,12 +216,27 @@ test("title entities decode once before Telegram escaping, without changing stor
 test("body anchors keep balanced href-only Telegram markup", () => {
   for (const [text, expected] of [
     ['<a href="https://example.com" rel="nofollow">example</a>', '<a href="https://example.com">example</a>'],
-    ["<a rel='nofollow' href='https://example.com' target='_blank'><i>example</i></a>", '<a href="https://example.com"><i>example</i></a>'],
-    ['<a title="not a href=\'https://wrong.example\'" href="https://example.com?a=1&amp;b=2">example</a>', '<a href="https://example.com?a=1&amp;b=2">example</a>'],
-    ["<a href='https://example.com/&#x27;?q=\"quoted\"' rel='nofollow'>example</a>", '<a href="https://example.com/\'?q=&quot;quoted&quot;">example</a>'],
-    ['<a name="bookmark">example</a>', 'example'],
-    ['<A REL="nofollow" HREF="https://example.com?a=&quot;x&quot;&amp;b=2">one</A> <a href="https://other.example" rel="nofollow">two</a>', '<a href="https://example.com?a=&quot;x&quot;&amp;b=2">one</a> <a href="https://other.example">two</a>'],
-    ['<a title="a > b" href="https://example.com/&lt;tag&gt;" rel="nofollow">example</a>', '<a href="https://example.com/&lt;tag&gt;">example</a>'],
+    [
+      "<a rel='nofollow' href='https://example.com' target='_blank'><i>example</i></a>",
+      '<a href="https://example.com"><i>example</i></a>',
+    ],
+    [
+      '<a title="not a href=\'https://wrong.example\'" href="https://example.com?a=1&amp;b=2">example</a>',
+      '<a href="https://example.com?a=1&amp;b=2">example</a>',
+    ],
+    [
+      "<a href='https://example.com/&#x27;?q=\"quoted\"' rel='nofollow'>example</a>",
+      '<a href="https://example.com/\'?q=&quot;quoted&quot;">example</a>',
+    ],
+    ['<a name="bookmark">example</a>', "example"],
+    [
+      '<A REL="nofollow" HREF="https://example.com?a=&quot;x&quot;&amp;b=2">one</A> <a href="https://other.example" rel="nofollow">two</a>',
+      '<a href="https://example.com?a=&quot;x&quot;&amp;b=2">one</a> <a href="https://other.example">two</a>',
+    ],
+    [
+      '<a title="a > b" href="https://example.com/&lt;tag&gt;" rel="nofollow">example</a>',
+      '<a href="https://example.com/&lt;tag&gt;">example</a>',
+    ],
   ]) {
     const post = formatPost({ ...story, text }, base, story.time * 1000);
     expect(post.message).toBe(`${formatPost(story, base, story.time * 1000).message}\n${expected}\n`);
@@ -181,7 +245,14 @@ test("body anchors keep balanced href-only Telegram markup", () => {
 });
 
 test("legacy marker boundaries are inclusive at four hours and two days", () => {
-  for (const [elapsed, marker] of [[4 * 3600_000 - 1, "🔥"], [4 * 3600_000, "🔥"], [4 * 3600_000 + 1, ""], [2 * 86400_000 - 1, ""], [2 * 86400_000, "❄️"], [2 * 86400_000 + 1, "❄️"]] as const) {
+  for (const [elapsed, marker] of [
+    [4 * 3600_000 - 1, "🔥"],
+    [4 * 3600_000, "🔥"],
+    [4 * 3600_000 + 1, ""],
+    [2 * 86400_000 - 1, ""],
+    [2 * 86400_000, "❄️"],
+    [2 * 86400_000 + 1, "❄️"],
+  ] as const) {
     const message = formatPost(story, base, story.time * 1000 + elapsed).message;
     expect(message.includes("🔥")).toBe(marker === "🔥");
     expect(message.includes("❄️")).toBe(marker === "❄️");

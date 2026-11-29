@@ -1,8 +1,8 @@
-@import 'message.css';
-@import 'logo.css';
-@import 'link.css';
-@import 'columns.css';
-@import 'icons.css';
+@import "message.css";
+@import "logo.css";
+@import "link.css";
+@import "columns.css";
+@import "icons.css";
 
 :root {
   --color-link: #f07530;
@@ -24,8 +24,8 @@ body {
   line-height: 1.5;
   overflow-wrap: anywhere;
   background: white;
-  color: rgb(0,0,0);
-  color: rgba(0,0,0,0.87);
+  color: rgb(0, 0, 0);
+  color: rgba(0, 0, 0, 0.87);
 }
 
 h1 {

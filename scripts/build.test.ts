@@ -37,8 +37,9 @@ test("renders every source, inline styles, SVGs and the unchanged favicon", asyn
   expect(css).toContain(".icon-link");
   expect(css).not.toContain("@import");
   expect(css).not.toContain("$white");
-  expect(await Bun.file(join(outdir, "favicon.ico")).bytes())
-    .toEqual(await Bun.file(new URL("../app/images/favicon.ico", import.meta.url)).bytes());
+  expect(await Bun.file(join(outdir, "favicon.ico")).bytes()).toEqual(
+    await Bun.file(new URL("../app/images/favicon.ico", import.meta.url)).bytes(),
+  );
 });
 
 test("clean development and production builds emit real crawl files at MIME-ready paths", async () => {
@@ -47,15 +48,13 @@ test("clean development and production builds emit real crawl files at MIME-read
     await build({ outdir, production, origin: "https://readhacker.news" });
     const robots = Bun.file(join(outdir, "robots.txt"));
     expect(robots.type).toStartWith("text/plain");
-    expect(await robots.text()).toBe(
-      "User-agent: *\nAllow: /\n\nSitemap: https://readhacker.news/sitemap.xml\n",
-    );
+    expect(await robots.text()).toBe("User-agent: *\nAllow: /\n\nSitemap: https://readhacker.news/sitemap.xml\n");
     const sitemap = Bun.file(join(outdir, "sitemap.xml"));
     expect(sitemap.type).toMatch(/^(application|text)\/xml/);
     expect(await sitemap.text()).toBe(
       '<?xml version="1.0" encoding="UTF-8"?>\n' +
-      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-      '  <url><loc>https://readhacker.news/</loc></url>\n</urlset>\n',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+        "  <url><loc>https://readhacker.news/</loc></url>\n</urlset>\n",
     );
     expect(await Bun.file(join(outdir, "third-party-licenses.txt")).exists()).toBe(false);
     const html = await Bun.file(join(outdir, "index.html")).text();
@@ -63,7 +62,9 @@ test("clean development and production builds emit real crawl files at MIME-read
     expect(html).toContain(`<!-- awesome-hacker-news dataset license:\n${license}\n-->`);
     expect(license).toContain("Copyright (c) 2017-2018 Phil Rukin");
     expect(license).toContain("Permission is hereby granted");
-    expect(html).toContain('<!-- GitHub icon: Font Awesome (https://fontawesome.com/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); SVG CSS and ARIA attributes modified. -->');
+    expect(html).toContain(
+      "<!-- GitHub icon: Font Awesome (https://fontawesome.com/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); SVG CSS and ARIA attributes modified. -->",
+    );
     expect(html).not.toContain("<small>GitHub icon:");
     expect(html).toContain("SVG CSS and ARIA attributes modified");
     expect(html).toContain("Font Awesome Free");
@@ -78,10 +79,14 @@ test("rejects missing CSS output before writing existing output", async () => {
   const sentinel = join(outdir, "keep.txt");
   await Bun.write(sentinel, "keep");
   const buildMock = spyOn(Bun, "build").mockResolvedValue({
-    success: true, outputs: [], logs: [],
+    success: true,
+    outputs: [],
+    logs: [],
   });
   try {
-    await expect(build({ outdir, origin: "https://readhacker.news" })).rejects.toThrow("CSS build produced no CSS output");
+    await expect(build({ outdir, origin: "https://readhacker.news" })).rejects.toThrow(
+      "CSS build produced no CSS output",
+    );
     expect(await Bun.file(sentinel).text()).toBe("keep");
   } finally {
     buildMock.mockRestore();
@@ -128,7 +133,15 @@ test("fork canonical origin changes all SEO outputs without using bot BASE_URL",
     expect(html).not.toContain("shortlinks.example");
     expect(await Bun.file(join(outdir, "robots.txt")).text()).toContain("https://fork.example:8443/sitemap.xml");
     expect(await Bun.file(join(outdir, "sitemap.xml")).text()).toContain("<loc>https://fork.example:8443/</loc>");
-    for (const origin of ["", "javascript:alert(1)", "https://user:pass@example.com", "https://example.com/path", "https://example.com?q=x", "https://example.com#", "//example.com"]) {
+    for (const origin of [
+      "",
+      "javascript:alert(1)",
+      "https://user:pass@example.com",
+      "https://example.com/path",
+      "https://example.com?q=x",
+      "https://example.com#",
+      "//example.com",
+    ]) {
       await expect(build({ outdir, origin })).rejects.toThrow();
       expect(await Bun.file(join(outdir, "index.html")).text()).toBe(html);
     }
@@ -142,22 +155,23 @@ test("standalone CLI builds without bot configuration and ignores project and mo
   const root = join(import.meta.dir, "..");
   const dir = await mkdtemp(join(tmpdir(), "readhn-cli-test-"));
   try {
-    for (const name of ["app"])
-      await cp(join(root, name), join(dir, name), { recursive: true });
+    for (const name of ["app"]) await cp(join(root, name), join(dir, name), { recursive: true });
     await cp(join(root, "scripts/build.ts"), join(dir, "scripts/build.ts"));
     await symlink(join(root, "node_modules"), join(dir, "node_modules"));
     // Were any of these auto-loaded, canonical validation would fail.
     for (const name of [".env", ".env.local", ".env.production"])
       await Bun.write(join(dir, name), "SITE_ORIGIN=not-a-url\n");
     const result = Bun.spawnSync([process.execPath, "--no-env-file", join(dir, "scripts/build.ts"), "--production"], {
-      cwd: dir, env: { NODE_ENV: "production", SITE_ORIGIN: "https://cli.example" },
+      cwd: dir,
+      env: { NODE_ENV: "production", SITE_ORIGIN: "https://cli.example" },
     });
     expect(result.exitCode).toBe(0);
     expect(result.stderr.toString()).toBe("");
     expect(await Bun.file(join(dir, "static/index.html")).text()).toContain('href="https://cli.example/"');
     // No external origin: still must not read .env, and no bot config is present.
     const defaults = Bun.spawnSync([process.execPath, "--no-env-file", join(dir, "scripts/build.ts")], {
-      cwd: dir, env: { NODE_ENV: "production" },
+      cwd: dir,
+      env: { NODE_ENV: "production" },
     });
     expect(defaults.exitCode).toBe(0);
     expect(await Bun.file(join(dir, "static/index.html")).text()).toContain('href="https://readhacker.news/"');

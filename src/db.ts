@@ -32,15 +32,9 @@ export const pendingSchema = `CREATE TABLE pending_deliveries (
 
 // Treat file: as a filename, not a URI; relative paths are rooted at the project.
 export function databasePath(url = process.env.DATABASE_URL): string {
-  if (!url?.startsWith("file:"))
-    throw new AppError("CONFIG_DATABASE", "DATABASE_URL must be a file: filename");
+  if (!url?.startsWith("file:")) throw new AppError("CONFIG_DATABASE", "DATABASE_URL must be a file: filename");
   const filename = url.slice(5);
-  if (
-    !filename ||
-    filename === ":memory:" ||
-    /[?#\0%]/.test(filename) ||
-    filename.startsWith("//")
-  )
+  if (!filename || filename === ":memory:" || /[?#\0%]/.test(filename) || filename.startsWith("//"))
     throw new AppError("CONFIG_DATABASE", "Unsupported DATABASE_URL");
   return resolve(root, filename);
 }
@@ -61,8 +55,7 @@ export function openDatabase(
   onCleanupError?: (error: unknown) => void,
 ): Database {
   const path = databasePath();
-  if (!statSync(path).isFile())
-    throw new AppError("DATABASE_FILE", "Database must be an existing file");
+  if (!statSync(path).isFile()) throw new AppError("DATABASE_FILE", "Database must be an existing file");
   const db = new Database(path, {
     readonly,
     readwrite: !readonly,
@@ -76,15 +69,19 @@ export function openDatabase(
     if (requirePending) validateTable(db, "pending_deliveries", pendingSchema);
     return db;
   } catch (error) {
-    try { db.close(); } catch (cleanupError) { onCleanupError?.(cleanupError); }
+    try {
+      db.close();
+    } catch (cleanupError) {
+      onCleanupError?.(cleanupError);
+    }
     throw error;
   }
 }
 
 export function validateTable(db: Database, name: string, expected: string): void {
-  const definition = db.query<{ sql: string }, [string]>(
-    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
-  ).get(name);
+  const definition = db
+    .query<{ sql: string }, [string]>("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")
+    .get(name);
   // Ignore SQL presentation only; reject schema drift before serving or posting.
   const canonical = (sql: string) => sql.replace(/[\s"`\[\];]/g, "").toUpperCase();
   if (!definition || canonical(definition.sql) !== canonical(expected))
@@ -93,14 +90,9 @@ export function validateTable(db: Database, name: string, expected: string): voi
 
 // Historical rows are already processed even without a URL or Telegram message ID.
 export function hasStory(db: Database, id: number): boolean {
-  return db.query<{ id: number }, [number]>(
-    "SELECT id FROM story_posts WHERE id = ?",
-  ).get(id) !== null;
+  return db.query<{ id: number }, [number]>("SELECT id FROM story_posts WHERE id = ?").get(id) !== null;
 }
 
 export function findUrl(db: Database, id: number): string | null {
-  return (
-    db.query<{ url: string | null }, [number]>("SELECT url FROM story_posts WHERE id = ?")
-      .get(id)?.url ?? null
-  );
+  return db.query<{ url: string | null }, [number]>("SELECT url FROM story_posts WHERE id = ?").get(id)?.url ?? null;
 }

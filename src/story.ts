@@ -30,16 +30,14 @@ export type Post = {
 
 // Escape decoded title text so source entities never become Telegram markup.
 function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 // This is prose URL recognition, not URL validation. Quotes delimit URLs except
 // apostrophes between word characters (e.g. ?q=O'Reilly).
 const urlCharacter = /(?:[^\s<>"'“”‘’`]|(?<=[\p{L}\p{N}\p{M}_])['’](?=[\p{L}\p{N}\p{M}_]))/u.source;
-const bareHost = /(?:[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}-]*[\p{L}\p{N}\p{M}])?\.)+[\p{L}\p{N}\p{M}]+|\[[0-9a-f:.]*:[0-9a-f:.]+\]/u.source;
+const bareHost =
+  /(?:[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}-]*[\p{L}\p{N}\p{M}])?\.)+[\p{L}\p{N}\p{M}]+|\[[0-9a-f:.]*:[0-9a-f:.]+\]/u.source;
 const titleToken = new RegExp(
   String.raw`\b(?:[a-z][a-z0-9+.-]*:\/\/|www\.)${urlCharacter}+|(?<![\p{L}\p{N}_])(?:${bareHost})(?::\d+)?[/?#]${urlCharacter}*|(?<![\w/])\/(?=[a-z0-9_])`,
   "giu",
@@ -47,28 +45,23 @@ const titleToken = new RegExp(
 
 function telegramTitle(title: string): string {
   // HTML escaping does not stop bot-command detection; break /word invisibly, not URLs.
-  const text = decodeHTML(title).replace(
-    titleToken,
-    (match) => match === "/" ? "/\u200B" : match,
-  );
+  const text = decodeHTML(title).replace(titleToken, (match) => (match === "/" ? "/\u200B" : match));
   return escapeHtml(text);
 }
 
 // HN bodies contain HTML: keep Telegram-supported markup, unlike plain-text titles.
 function storyText(text: string): string {
   return text
-    .replace(
-      /<a\s+((?:[^"'<>]|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/a>/gi,
-      (_, attributes: string, body: string) => {
-        // Read whole attributes so href-like text inside another value stays inert.
-        const href = [...attributes.matchAll(/([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|[^\s"'=<>`]+))?/g)]
-          .find((attribute) => attribute[1]!.toLowerCase() === "href");
-        const url = href?.[2] ?? href?.[3];
-        if (url === undefined) return body;
-        // Preserve existing entities; only escape literal attribute delimiters.
-        return `<a href="${url.replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}">${body}</a>`;
-      },
-    )
+    .replace(/<a\s+((?:[^"'<>]|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/a>/gi, (_, attributes: string, body: string) => {
+      // Read whole attributes so href-like text inside another value stays inert.
+      const href = [...attributes.matchAll(/([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|[^\s"'=<>`]+))?/g)].find(
+        (attribute) => attribute[1]!.toLowerCase() === "href",
+      );
+      const url = href?.[2] ?? href?.[3];
+      if (url === undefined) return body;
+      // Preserve existing entities; only escape literal attribute delimiters.
+      return `<a href="${url.replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}">${body}</a>`;
+    })
     .replace(/<p>/gi, "\n")
     .replace(/<\/p>/gi, "")
     .replace(/&#x27;/gi, "'")
@@ -98,11 +91,7 @@ function legacyAge(elapsed: number): string {
 }
 
 // External stories have article and discussion links; self posts share the discussion URL.
-export function formatPost(
-  story: Story,
-  baseUrl: string,
-  now = Date.now(),
-): Post {
+export function formatPost(story: Story, baseUrl: string, now = Date.now()): Post {
   const id = encode(story.id);
   const hnUrl = `${HN_ITEM_URL}${story.id}`;
   const shortHnUrl = `${baseUrl}/c/${id}`;
@@ -110,8 +99,7 @@ export function formatPost(
   const elapsed = now - story.time * 1000;
   const ago = legacyAge(elapsed);
   // Hot and cold markers include the exact age boundaries.
-  const status =
-    elapsed <= HOT_AGE_MS ? "🔥 " : elapsed >= COLD_AGE_MS ? "❄️ " : "";
+  const status = elapsed <= HOT_AGE_MS ? "🔥 " : elapsed >= COLD_AGE_MS ? "❄️ " : "";
   let message = `<b>${telegramTitle(story.title)}</b> (${status}Score: ${story.score}+ ${ago})\n\n<b>Link:</b> ${shortUrl}\n`;
   const buttons: Post["buttons"] = [];
   if (story.url) {

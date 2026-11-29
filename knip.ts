@@ -5,6 +5,7 @@ export default {
     "src/{index,cron}.ts!",
     "scripts/{build,deliveries,init-db,migrate-deliveries}.ts!",
     "scripts/dev.ts",
+    ".husky/install.js",
   ],
   project: ["**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}!", "!tests/**!"],
   includeEntryExports: true,

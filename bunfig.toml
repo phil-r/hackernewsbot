@@ -4,6 +4,7 @@ env = false
 [install]
 auto = "disable"
 minimumReleaseAge = 259200 # 3 days
+minimumReleaseAgeExcludes = ["awesome-hacker-news"]
 
 [test]
 preload = ["./tests/offline.ts"]

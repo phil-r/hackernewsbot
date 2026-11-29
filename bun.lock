@@ -5,7 +5,7 @@
     "": {
       "name": "hackernewsbot",
       "dependencies": {
-        "awesome-hacker-news": "^1.0.14",
+        "awesome-hacker-news": "^1.0.16",
         "entities": "9.0.0",
       },
       "devDependencies": {
@@ -110,7 +110,7 @@
 
     "@types/node": ["@types/node@26.6.6", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-MzQj+8Kx3XI40OmUAE6Qoh58ZMNstNNMwn2nfd3qWsfe7nDNSqJNzes4njhz6AHwrSHOffSLwXU6yb474Q4aog=="],
 
-    "awesome-hacker-news": ["awesome-hacker-news@1.0.15", "", {}, "sha512-npTO1AfXwHwAq7q+tuthwONEHGKN/L1UYIxEwnknHxGcJoDb66edUOj6LN08+dkqqV2Yt84hlXTOSNCQcYMw3g=="],
+    "awesome-hacker-news": ["awesome-hacker-news@1.0.16", "", {}, "sha512-J9HIhcsUnrkDX90sDiw4EJ6+AIlwHd8tJ/EsGdKZaiyp/0z1WRWupg8yG547QrWOZfhls9ujnEKvVHgYfoExDg=="],
 
     "bun-types": ["bun-types@1.4.5", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
 

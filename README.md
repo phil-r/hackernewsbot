@@ -57,7 +57,7 @@ Use a separate database, `BASE_URL=http://localhost:8080`, and a test
 channel such as `@hacker_news_feed_st`.
 
 Run `bun run dev`, `bun run test` for offline tests, and
-`bun run check` for typechecking.
+`bun run check` for typechecking. Run `bun run knip` to check for unused code.
 
 ## Read Hacker News directory
 

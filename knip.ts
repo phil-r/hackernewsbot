@@ -1,0 +1,11 @@
+import type { KnipConfig } from "knip";
+
+export default {
+  entry: [
+    "src/{index,cron}.ts!",
+    "scripts/{build,deliveries,init-db,migrate-deliveries}.ts!",
+    "scripts/dev.ts",
+  ],
+  project: ["**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}!", "!tests/**!"],
+  includeEntryExports: true,
+} satisfies KnipConfig;

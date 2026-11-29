@@ -4,7 +4,7 @@ import { siteCanonicalURL } from "../app/seo.ts";
 import news from "awesome-hacker-news";
 
 const root = resolve(import.meta.dir, "..");
-export const outputDir = join(root, "static");
+const outputDir = join(root, "static");
 
 interface BuildOptions {
   production?: boolean;

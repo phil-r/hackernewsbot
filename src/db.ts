@@ -4,7 +4,7 @@ import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const root = fileURLToPath(new URL("..", import.meta.url));
+const root = fileURLToPath(new URL("..", import.meta.url));
 // Shared by initialization and startup validation; row existence deduplicates history.
 // Legacy exports may omit these four text fields. NULL means unknown, not invented data.
 export const schema = `CREATE TABLE story_posts (

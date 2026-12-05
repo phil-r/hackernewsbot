@@ -28,7 +28,7 @@
     "knip": "^6.49.0"
   },
   "dependencies": {
-    "awesome-hacker-news": "^1.0.16",
+    "awesome-hacker-news": "^1.0.18",
     "entities": "9.0.0"
   },
   "license": "MIT"

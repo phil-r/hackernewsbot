@@ -507,7 +507,7 @@ test("unknown errors serialize only allowlisted causes within a bounded diagnost
   expect(JSON.stringify(diagnostic)).not.toContain(canary);
 });
 
-test("quarantined stories are skipped on the next run, with fresh run IDs and accurate counters", async () => {
+test("exhausted retries are skipped, with fresh run IDs and accurate counters", async () => {
   const db = memoryDb();
   const log = spyOn(console, "error").mockImplementation(() => {});
   const error = {
@@ -526,14 +526,14 @@ test("quarantined stories are skipped on the next run, with fresh run IDs and ac
   }) as typeof fetch;
 
   try {
-    await runCron(db, canary, canary, "https://example.test");
-    await runCron(db, canary, canary, "https://example.test");
+    for (let pass = 0; pass < 3; pass++) await runCron(db, canary, canary, "https://example.test");
     const events = log.mock.calls.map(([line]) => JSON.parse(String(line)));
     const ends = events.filter((e) => e.event === "run_end");
     expect(ends[0]).toMatchObject({ quarantined: 1, skipped: 0, failures: 1, sent: 0 });
-    expect(ends[1]).toMatchObject({ quarantined: 0, skipped: 2, failures: 0, sent: 0 });
-    expect(ends[0].run_id).not.toBe(ends[1].run_id);
-    expect(sends).toBe(1);
+    expect(ends[1]).toMatchObject({ quarantined: 1, skipped: 0, failures: 1, sent: 0 });
+    expect(ends[2]).toMatchObject({ quarantined: 0, skipped: 2, failures: 0, sent: 0 });
+    expect(new Set(ends.map((e) => e.run_id)).size).toBe(3);
+    expect(sends).toBe(2);
     const diagnostic = (db.query("SELECT diagnostic FROM pending_deliveries WHERE id=1").get() as any).diagnostic;
     expect(JSON.parse(diagnostic)).toMatchObject({
       code: "UNKNOWN",

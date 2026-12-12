@@ -2,35 +2,51 @@ import "./environment";
 import type { Database } from "bun:sqlite";
 import { hasStory, openDatabase } from "./db";
 import { formatPost, type Story, type Post } from "./story";
-import { claimDelivery, finalizeDelivery, isPending, rememberDelivery } from "./delivery";
+import { claimDelivery, finalizeDelivery, isPending, rememberDelivery, scheduleRetry, takeRetry } from "./delivery";
 import { AppError, runLog, type RunLog, type Stage } from "./logging";
 
 const HN_API_URL = "https://hacker-news.firebaseio.com/v0";
 const REQUEST_TIMEOUT_MS = 10_000;
+const TELEGRAM_TIMEOUT_MS = 25_000;
+
+// A response that must not be retried, even when it lacks a usable receipt.
+class SettledTelegramResponse extends AppError {}
 
 // Telegram may return useful numeric diagnostics even on non-2xx responses.
 async function json(url: string, init?: RequestInit, telegram = false): Promise<any> {
-  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  const response = await fetch(url, {
+    ...init,
+    signal: AbortSignal.timeout(telegram ? TELEGRAM_TIMEOUT_MS : REQUEST_TIMEOUT_MS),
+  });
   let body: any;
+  let cause: unknown;
   try {
     body = await response.json();
   } catch (error) {
-    if (!response.ok)
-      throw Object.assign(
-        new AppError("HTTP_ERROR", "HTTP request failed", { http_status: response.status }),
-        error instanceof SyntaxError ? {} : { cause: error },
-      );
-    if (!(error instanceof SyntaxError)) throw error;
-    throw new AppError("INVALID_JSON", "Invalid JSON response", { http_status: response.status });
+    if (response.ok) {
+      if (!(error instanceof SyntaxError)) throw error;
+      throw new AppError("INVALID_JSON", "Invalid JSON response", { http_status: response.status });
+    }
+    if (!(error instanceof SyntaxError)) cause = error;
   }
+  const { status } = response;
   const details = {
-    http_status: response.status,
+    http_status: status,
     telegram_error_code: telegram ? body?.error_code : undefined,
     retry_after: telegram ? body?.parameters?.retry_after : undefined,
   };
-  if (!response.ok) throw new AppError("HTTP_ERROR", "HTTP request failed", details);
-  if (telegram && (body?.ok !== true || !Number.isSafeInteger(body.result?.message_id) || body.result.message_id <= 0))
-    throw new AppError(body?.ok === false ? "TELEGRAM_REJECTED" : "INVALID_RESPONSE", "Unconfirmed delivery", details);
+  const acknowledged = telegram && body?.ok === true;
+  if (acknowledged && Number.isSafeInteger(body.result?.message_id) && body.result.message_id > 0) return body;
+  // Timeout/disconnect and server errors can mask an accepted send, even with ok:false.
+  const rejected = response.ok ? body?.ok === false : status >= 400 && status < 500 && status !== 408 && status !== 499;
+  const ResponseError = acknowledged || (telegram && rejected) ? SettledTelegramResponse : AppError;
+  if (!response.ok) throw Object.assign(new ResponseError("HTTP_ERROR", "HTTP request failed", details), { cause });
+  if (telegram)
+    throw new ResponseError(
+      body?.ok === false ? "TELEGRAM_REJECTED" : "INVALID_RESPONSE",
+      "Unconfirmed delivery",
+      details,
+    );
   return body;
 }
 
@@ -49,6 +65,54 @@ function quarantine(db: Database, log: RunLog, stage: Stage, error: unknown, id:
   }
 }
 
+async function sendPost(db: Database, token: string, chatId: string, post: Post, log: RunLog, retry = false) {
+  const { id } = post;
+  let messageId: number;
+  try {
+    const response = await json(
+      `https://api.telegram.org/bot${token}/sendMessage`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text: post.message,
+          parse_mode: "HTML",
+          disable_notification: true,
+          reply_markup: { inline_keyboard: [post.buttons] },
+        }),
+      },
+      true,
+    );
+    messageId = response.result.message_id;
+  } catch (error) {
+    if (!retry && !(error instanceof SettledTelegramResponse)) {
+      try {
+        // Commit the retry before recording the best-effort diagnostic.
+        scheduleRetry(db, id);
+      } catch (scheduleError) {
+        log.failure("claim", scheduleError, id);
+      }
+    }
+    quarantine(db, log, "telegram_send", error, id);
+    return;
+  }
+  // Sent counts confirmed Telegram sends, even if local reconciliation is needed.
+  log.counts.sent++;
+  log.sent(id, messageId);
+  try {
+    rememberDelivery(db, id, messageId);
+  } catch (error) {
+    quarantine(db, log, "remember", error, id, messageId);
+    return;
+  }
+  try {
+    finalizeDelivery(db, id);
+  } catch (error) {
+    quarantine(db, log, "finalize", error, id, messageId);
+  }
+}
+
 async function processStories(
   db: Database,
   token: string,
@@ -56,10 +120,17 @@ async function processStories(
   baseUrl: string,
   log: RunLog,
 ): Promise<void> {
-  let stage: Stage = "hn_top";
+  let stage: Stage = "claim";
   let storyId: number | undefined;
   let itemFailures = 0;
   try {
+    const retry = takeRetry(db, chatId);
+    if (retry) {
+      storyId = retry.id;
+      await sendPost(db, token, chatId, retry, log, true);
+      return;
+    }
+    stage = "hn_top";
     const ids = await json(`${HN_API_URL}/topstories.json`);
     stage = "validation";
     if (!Array.isArray(ids) || !ids.every((id) => Number.isSafeInteger(id) && id > 0))
@@ -109,43 +180,7 @@ async function processStories(
         log.counts.skipped++;
         break;
       }
-      let messageId: number;
-      try {
-        const response = await json(
-          `https://api.telegram.org/bot${token}/sendMessage`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              chat_id: chatId,
-              text: post.message,
-              parse_mode: "HTML",
-              disable_notification: true,
-              reply_markup: { inline_keyboard: [post.buttons] },
-            }),
-          },
-          true,
-        );
-        messageId = response.result.message_id;
-      } catch (error) {
-        // Even explicit rejections require operator review; never retry automatically.
-        quarantine(db, log, "telegram_send", error, id);
-        break;
-      }
-      // Sent counts confirmed Telegram sends, even if local reconciliation is needed.
-      log.counts.sent++;
-      log.sent(id, messageId);
-      try {
-        rememberDelivery(db, id, messageId);
-      } catch (error) {
-        quarantine(db, log, "remember", error, id, messageId);
-        break;
-      }
-      try {
-        finalizeDelivery(db, id);
-      } catch (error) {
-        quarantine(db, log, "finalize", error, id, messageId);
-      }
+      await sendPost(db, token, chatId, post, log);
       break;
     }
   } catch (error) {
@@ -156,7 +191,7 @@ async function processStories(
   if (itemFailures) throw new AppError("STORY_FAILURES", `${itemFailures} stories failed`);
 }
 
-/** One scheduled pass selects at most one eligible story in HN rank order. */
+/** One scheduled pass tries one pending retry or selects a new story in HN rank order. */
 export async function runCron(db: Database, token: string, chatId: string, baseUrl: string): Promise<void> {
   const log = runLog();
   let failed = true;

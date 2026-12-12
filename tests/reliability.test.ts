@@ -99,13 +99,37 @@ for (const { name, fail, code } of transportFailures) {
   });
 }
 
+const httpFailures = [
+  { status: 400, retry: false },
+  { status: 408, retry: true },
+  { status: 498, retry: false },
+  { status: 499, retry: true },
+  { status: 500, retry: true },
+  { status: 503, retry: true },
+];
 const telegramFailures = [
+  ...httpFailures.flatMap(({ status, retry }) =>
+    ["unavailable", null, "{}", '{"ok":false}'].map((body) => ({
+      name: `HTTP ${status} with ${body ?? "empty body"}`,
+      fail: () => new Response(body, { status }),
+      code: "HTTP_ERROR",
+      retry,
+      status,
+    })),
+  ),
+  { name: "explicit rejection", fail: () => Response.json({ ok: false }), code: "TELEGRAM_REJECTED" },
+  {
+    name: "HTTP 504 with acknowledgement but no usable receipt",
+    fail: () => Response.json({ ok: true, result: {} }, { status: 504 }),
+    code: "HTTP_ERROR",
+  },
   {
     name: "network rejection",
     fail: () => {
       throw new Error("secret must not be logged");
     },
     code: "UNKNOWN",
+    retry: true,
   },
   { name: "missing message ID", fail: () => Response.json({ ok: true, result: {} }), code: "INVALID_RESPONSE" },
   {
@@ -115,7 +139,8 @@ const telegramFailures = [
   },
 ];
 
-for (const { name, fail, code } of telegramFailures) {
+for (const failure of telegramFailures) {
+  const { name, fail, code, retry } = failure;
   test(`Telegram ${name} quarantines the intent without trying the next story`, async () => {
     const db = memoryDb();
     let telegramCalls = 0;
@@ -139,14 +164,14 @@ for (const { name, fail, code } of telegramFailures) {
       expect(persistence.findUrl(db, 1)).toBeNull();
       expect(persistence.findUrl(db, 2)).toBeNull();
       expect(telegramCalls).toBe(1);
-      // A failed response does not prove Telegram did not send it: never retry automatically.
-      expect(db.query("SELECT id, telegram_message_id FROM pending_deliveries").all()).toEqual([
-        { id: 1, telegram_message_id: null },
+      expect(db.query("SELECT id, telegram_message_id, retry_pending FROM pending_deliveries").all()).toEqual([
+        { id: 1, telegram_message_id: null, retry_pending: retry ? 1 : null },
       ]);
       const events = log.mock.calls.map(([line]) => JSON.parse(String(line)));
       expect(events.filter((e) => e.event === "failure")).toEqual([
         expect.objectContaining({
           stage: "telegram_send",
+          ...("status" in failure && { http_status: failure.status }),
           code,
           story_id: 1,
         }),

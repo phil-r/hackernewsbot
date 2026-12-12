@@ -27,7 +27,8 @@ export const pendingSchema = `CREATE TABLE pending_deliveries (
   chat_id TEXT NOT NULL,
   telegram_message_id INTEGER,
   diagnostic TEXT NOT NULL DEFAULT 'intent',
-  created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  retry_pending INTEGER
 )`;
 
 // Treat file: as a filename, not a URI; relative paths are rooted at the project.

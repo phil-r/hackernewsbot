@@ -15,7 +15,7 @@ afterEach(() => {
 });
 const story = { id: 1, title: "Test", time: 1577836800, score: 150 };
 
-test("ambiguous send quarantines only that story across reopen and absence from top list", async () => {
+test("an uncertain send retries the stored payload on the next pass, despite reopening and HN reranking", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hnbot-delivery-"));
   const path = join(dir, "posts.sqlite");
   let db = new Database(path);
@@ -23,34 +23,35 @@ test("ambiguous send quarantines only that story across reopen and absence from 
   // A separate schema is explicitly provisioned, never created by cron.
   db.exec(persistence.pendingSchema);
   let ids = [1, 2];
-  let sends = 0;
+  const sends: string[] = [];
+  let topReads = 0;
   const log = spyOn(console, "error").mockImplementation(() => {});
-  globalThis.fetch = (async (input: string | URL | Request) => {
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
-    if (url.endsWith("topstories.json")) return Response.json(ids);
+    if (url.endsWith("topstories.json")) {
+      topReads++;
+      return Response.json(ids);
+    }
     const match = /\/item\/(\d+)\.json$/.exec(url);
     if (match) return Response.json({ ...story, id: Number(match[1]) });
-    sends++;
-    if (sends === 1) throw new DOMException("secret-token network failure", "TimeoutError");
-    return Response.json({ ok: true, result: { message_id: 99 } });
+    sends.push(String(init?.body));
+    if (sends.length === 1) throw new DOMException("secret-token network failure", "TimeoutError");
+    // A valid Telegram receipt confirms success even if the HTTP status suggests otherwise.
+    return Response.json({ ok: true, result: { message_id: 99 } }, { status: 504 });
   }) as typeof fetch;
 
   try {
     await runCron(db, "secret-token", "@test", "https://x");
     expect(persistence.hasStory(db, 1)).toBe(false);
     expect(persistence.hasStory(db, 2)).toBe(false);
-    expect(sends).toBe(1);
+    expect(sends).toHaveLength(1);
     db.close();
     db = new Database(path);
-    ids = [];
-    await runCron(db, "secret-token", "@test", "https://x");
-    ids = [1, 2];
-    await runCron(db, "secret-token", "@test", "https://x");
-    expect(sends).toBe(2);
     const pending = db.query("SELECT * FROM pending_deliveries").all() as any[];
     expect(pending).toHaveLength(1);
     expect(JSON.parse(pending[0].post_json)).toMatchObject({ id: 1, title: "Test" });
     expect(pending[0].chat_id).toBe("@test");
+    expect(pending[0].retry_pending).toBe(1);
     expect(JSON.stringify(log.mock.calls)).not.toContain("secret-token");
     const failure = log.mock.calls.map(([line]) => JSON.parse(String(line))).find((e) => e.event === "failure");
     expect(failure).toMatchObject({ stage: "telegram_send", code: "TimeoutError", story_id: 1 });
@@ -59,7 +60,18 @@ test("ambiguous send quarantines only that story across reopen and absence from 
       env: { ...process.env, DATABASE_URL: `file:${path}` },
     });
     expect(listed.exitCode).toBe(0);
-    expect(JSON.parse(JSON.parse(listed.stdout.toString())[0].diagnostic)).toEqual(failure);
+    const [intent] = JSON.parse(listed.stdout.toString());
+    expect(intent.retry_pending).toBe(1);
+    expect(JSON.parse(intent.diagnostic)).toEqual(failure);
+
+    ids = [2];
+    await runCron(db, "secret-token", "@test", "https://different");
+    expect(sends).toHaveLength(2);
+    expect(sends[1]).toBe(sends[0]);
+    expect(topReads).toBe(1);
+    expect(persistence.hasStory(db, 1)).toBe(true);
+    expect(persistence.hasStory(db, 2)).toBe(false);
+    expect(db.query("SELECT * FROM pending_deliveries").all()).toEqual([]);
   } finally {
     log.mockRestore();
     db.close();
@@ -82,6 +94,58 @@ function stubStories(onSend: () => Response | Promise<Response>, ids = [1, 2]) {
     return onSend();
   }) as typeof fetch;
 }
+
+test("diagnostic failure leaves a retry scheduled, and overlapping passes consume it only once", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hnbot-retry-"));
+  const path = join(dir, "posts.sqlite");
+  const first = new Database(path);
+  first.exec(persistence.schema);
+  first.exec(persistence.pendingSchema);
+  const second = new Database(path);
+  const log = spyOn(console, "error").mockImplementation(() => {});
+  const sending = Promise.withResolvers<void>();
+  const reply = Promise.withResolvers<Response>();
+  let sends = 0;
+  try {
+    first.exec(`CREATE TRIGGER fail_diagnostic BEFORE UPDATE OF diagnostic ON pending_deliveries
+      BEGIN SELECT RAISE(ABORT, 'diagnostic failure'); END`);
+    stubStories(() => Response.json({ ok: false, error_code: 504 }, { status: 504 }), [1]);
+    await runCron(first, "fake", "@test", "https://x");
+    expect(second.query("SELECT retry_pending, diagnostic FROM pending_deliveries WHERE id = 1").get()).toEqual({
+      retry_pending: 1,
+      diagnostic: "intent",
+    });
+    const failures = log.mock.calls.map(([line]) => JSON.parse(String(line))).filter((e) => e.event === "failure");
+    expect(failures).toEqual([
+      expect.objectContaining({ stage: "telegram_send", code: "HTTP_ERROR", http_status: 504 }),
+      expect.objectContaining({ stage: "diagnostic_update" }),
+    ]);
+    stubStories(() => {
+      sends++;
+      sending.resolve();
+      return reply.promise;
+    }, []);
+    const run = runCron(first, "fake", "@test", "https://x");
+    await sending.promise;
+    expect(second.query("SELECT retry_pending FROM pending_deliveries WHERE id = 1").get()).toEqual({
+      retry_pending: null,
+    });
+    await runCron(second, "fake", "@test", "https://x");
+    reply.resolve(new Response("upstream timeout", { status: 504 }));
+    await run;
+    await runCron(second, "fake", "@test", "https://x");
+    expect(sends).toBe(1);
+    expect(second.query("SELECT id, retry_pending FROM pending_deliveries").all()).toEqual([
+      { id: 1, retry_pending: null },
+    ]);
+  } finally {
+    reply.resolve(new Response(null, { status: 504 }));
+    log.mockRestore();
+    second.close();
+    first.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("each invocation uses fresh HN rank, skipping history, pending, and low scores without a cooldown", async () => {
   const db = memoryDb();
@@ -180,7 +244,7 @@ test("history insert failure retains the confirmed intent and allows operator fi
     expect(
       JSON.parse((db.query("SELECT diagnostic FROM pending_deliveries WHERE id=1").get() as any).diagnostic),
     ).toEqual(failures[0]);
-    // Pending intents never retry, even after a confirmed send failed to save locally.
+    // A confirmed send never retries, even if it failed to save locally.
     await runCron(db, "fake", "@test", "https://x");
 
     expect(sends).toBe(2);
@@ -229,7 +293,7 @@ test("intent deletion failure rolls back history and retains the confirmed inten
     expect(
       JSON.parse((db.query("SELECT diagnostic FROM pending_deliveries WHERE id=1").get() as any).diagnostic),
     ).toEqual(failures[0]);
-    // Pending intents never retry, even after a confirmed send failed to save locally.
+    // A confirmed send never retries, even if it failed to save locally.
     await runCron(db, "fake", "@test", "https://x");
 
     expect(sends).toBe(2);
@@ -276,7 +340,7 @@ test("message-ID write failure keeps the intent without automatically resending"
     });
     expect(failures.map((e) => e.stage)).toEqual(["remember", "diagnostic_update"]);
 
-    // Pending intents never retry, even after a confirmed send failed to save locally.
+    // A confirmed send never retries, even if it failed to save locally.
     await runCron(db, "fake", "@test", "https://x");
 
     expect(sends).toBe(2);
@@ -370,6 +434,17 @@ test("explicit migration refuses missing history, preserves legacy rows, and is 
     expect(db.query("SELECT name FROM sqlite_master WHERE name = 'story_posts'").get()).toBeNull();
     db.exec(persistence.schema);
     db.exec("INSERT INTO story_posts (id, title, score) VALUES (2, 'legacy', 150)");
+    db.exec(`CREATE TABLE pending_deliveries (
+      id INTEGER PRIMARY KEY,
+      post_json TEXT NOT NULL,
+      chat_id TEXT NOT NULL,
+      telegram_message_id INTEGER,
+      diagnostic TEXT NOT NULL DEFAULT 'intent',
+      created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`);
+    db.query("INSERT INTO pending_deliveries (id, post_json, chat_id) VALUES (1, ?, '@test')").run(
+      JSON.stringify(formatPost(story, "https://x")),
+    );
     db.close();
     expect(invoke("migrate-deliveries").exitCode).toBe(0);
     expect(invoke("migrate-deliveries").exitCode).toBe(0);
@@ -384,7 +459,9 @@ test("explicit migration refuses missing history, preserves legacy rows, and is 
     expect(db.query("SELECT id, telegram_message_id FROM story_posts").all()).toEqual([
       { id: 2, telegram_message_id: null },
     ]);
-    expect(db.query("SELECT * FROM pending_deliveries").all()).toEqual([]);
+    expect(db.query("SELECT id, retry_pending FROM pending_deliveries").all()).toEqual([
+      { id: 1, retry_pending: null },
+    ]);
     db.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -420,7 +497,7 @@ test("operator reconciliation requires confirmation and refuses conflicting conf
     db.close();
     const listed = reconcile("list");
     expect(listed.exitCode).toBe(0);
-    expect(JSON.parse(listed.stdout.toString())).toMatchObject([{ id: 1, diagnostic: "intent" }]);
+    expect(JSON.parse(listed.stdout.toString())).toMatchObject([{ id: 1, diagnostic: "intent", retry_pending: null }]);
     // An unconfirmed intent requires explicit acknowledgement before release.
     expect(reconcile("release", "1").exitCode).not.toBe(0);
     expect(reconcile("delivered", "1").exitCode).not.toBe(0);

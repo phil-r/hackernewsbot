@@ -10,6 +10,10 @@ try {
   db.transaction(() => {
     const existing = database.query("SELECT name FROM sqlite_master WHERE name = 'pending_deliveries'").get();
     if (!existing) database.exec(pendingSchema);
+    else if (
+      !database.query("SELECT name FROM pragma_table_info('pending_deliveries') WHERE name = 'retry_pending'").get()
+    )
+      database.exec("ALTER TABLE pending_deliveries ADD COLUMN retry_pending INTEGER");
     validateTable(database, "pending_deliveries", pendingSchema);
   }).immediate();
   console.log("Delivery quarantine schema ready; history unchanged");

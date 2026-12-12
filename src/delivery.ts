@@ -26,12 +26,41 @@ export function claimDelivery(db: Database, post: Post, chatId: string): boolean
     .immediate();
 }
 
+export function scheduleRetry(db: Database, id: number): void {
+  const result = db
+    .query("UPDATE pending_deliveries SET retry_pending = 1 WHERE id = ? AND telegram_message_id IS NULL")
+    .run(id);
+  if (result.changes !== 1) throw new AppError("MISSING_OR_CONFLICTING_INTENT", "Cannot schedule delivery retry");
+}
+
+// Consume the marker before sending so overlap or a crash cannot spend the retry twice.
+export function takeRetry(db: Database, chatId: string): Post | undefined {
+  const [row] = db
+    .query<{ id: number; post_json: string }, [string]>(
+      `
+    UPDATE pending_deliveries SET retry_pending = NULL
+    WHERE id = (
+      SELECT p.id FROM pending_deliveries p
+      WHERE p.chat_id = ? AND p.retry_pending = 1 AND p.telegram_message_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM story_posts s WHERE s.id = p.id)
+      ORDER BY p.id LIMIT 1
+    )
+    RETURNING id, post_json
+  `,
+    )
+    .all(chatId);
+  if (!row) return;
+  const post: Post = JSON.parse(row.post_json);
+  if (post.id !== row.id) throw new AppError("MISMATCHED_INTENT", "Mismatched delivery intent");
+  return post;
+}
+
 export function rememberDelivery(db: Database, id: number, messageId: number): void {
   const result = db
     .query(
       `
     UPDATE pending_deliveries
-    SET telegram_message_id = ?, diagnostic = 'confirmed'
+    SET telegram_message_id = ?, diagnostic = 'confirmed', retry_pending = NULL
     WHERE id = ?
       AND (telegram_message_id IS NULL OR telegram_message_id = ?)
   `,

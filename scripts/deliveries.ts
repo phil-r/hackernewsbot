@@ -27,7 +27,9 @@ try {
     console.log(
       JSON.stringify(
         db
-          .query("SELECT id, chat_id, telegram_message_id, diagnostic, created FROM pending_deliveries ORDER BY id")
+          .query(
+            "SELECT id, chat_id, telegram_message_id, retry_pending, diagnostic, created FROM pending_deliveries ORDER BY id",
+          )
           .all(),
         null,
         2,

@@ -25,10 +25,10 @@
   "devDependencies": {
     "@types/bun": "1.4.5",
     "husky": "^9.1.7",
-    "knip": "^6.51.0"
+    "knip": "^6.54.0"
   },
   "dependencies": {
-    "awesome-hacker-news": "^1.0.18",
+    "awesome-hacker-news": "^1.0.19",
     "entities": "9.0.0"
   },
   "license": "MIT"

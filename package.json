@@ -3,9 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "engines": {
-    "bun": "1.4.5"
+    "bun": "1.5.0"
   },
   "scripts": {
     "prepare": "bun .husky/install.js",
@@ -23,12 +23,12 @@
     "site:dev": "bun --no-env-file scripts/dev.ts --serve"
   },
   "devDependencies": {
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "husky": "^9.1.7",
-    "knip": "^6.54.0"
+    "knip": "^6.56.2"
   },
   "dependencies": {
-    "awesome-hacker-news": "^1.0.19",
+    "awesome-hacker-news": "^1.0.20",
     "entities": "9.0.0"
   },
   "license": "MIT"

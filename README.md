@@ -58,6 +58,10 @@ channel such as `@hacker_news_feed_st`.
 
 Run `bun run dev`, `bun run test` for offline tests, and
 `bun run check` for typechecking. Run `bun run knip` to check for unused code.
+Use `bun lint` and `bun fmt --check` for repo-wide lint and format checks.
+The pre-commit hook formats and re-stages files before linting staged content.
+If a partially staged file needs formatting, Bun stops without changing it.
+The pre-push hook runs Knip before sending commits.
 
 ## Read Hacker News directory
 

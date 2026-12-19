@@ -9,4 +9,6 @@ export default {
   ],
   project: ["**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}!", "!tests/**!"],
   includeEntryExports: true,
+  // Bun 1.5 provides lint as a built-in, not a package binary.
+  ignoreBinaries: ["lint"],
 } satisfies KnipConfig;

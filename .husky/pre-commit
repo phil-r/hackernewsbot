@@ -1,3 +1,2 @@
-bun fmt --check --staged &&
-  bun run check &&
-  bun run knip
+bun fmt --staged &&
+  bun lint --staged --no-error-on-unmatched-pattern

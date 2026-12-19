@@ -11,8 +11,11 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
+      - run: bun lint
+      - run: bun fmt --check
       - run: bun run test
       - run: bun run check
+      - run: bun run knip
       - run: bun run build:prod
       # Verify the production-minified bytes too; no credentials or database files.
       - run: bun --no-env-file test tests/site.test.ts
